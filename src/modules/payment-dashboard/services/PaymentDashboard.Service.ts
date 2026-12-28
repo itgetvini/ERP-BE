@@ -2,6 +2,7 @@ import { AppDataSource } from "../../../data-source";
 import { Contracts, ContractStatus } from "../../contract/entities/Contract.entity";
 import { QuotationStatus } from "../../quotation/entities/Quotation.entity";
 import { SecurityService } from "../../../shared/services/Security.Service";
+import { resolveVatRate } from "../../../shared/helpers/PricingTax.helper";
 
 const money = (value: unknown) => Number(value || 0);
 const dateYear = (value?: Date | string | null) => value ? new Date(value).getFullYear() : null;
@@ -263,7 +264,8 @@ export class PaymentDashboardService {
             });
         const paidAmount = milestones.reduce((sum, item) => sum + item.paidAmount, 0);
         const scheduledAmount = milestones.reduce((sum, item) => sum + item.amount, 0);
-        const totalWithVat = money(contract.totalWithVat) || money(contract.sellingPrice) * (1 + money(contract.vatRate || 8) / 100);
+        const contractVatRate = resolveVatRate(contract.vatRate, contract.createdAt);
+        const totalWithVat = money(contract.totalWithVat) || money(contract.sellingPrice) * (1 + contractVatRate / 100);
         const unpaidAmount = Math.max(0, scheduledAmount - paidAmount);
         const paymentStatus = scheduledAmount > 0 && unpaidAmount === 0 ? "PAID" : paidAmount > 0 ? "PARTIAL" : "UNPAID";
         const isConfirmed = quotation?.status === QuotationStatus.APPROVED
@@ -291,8 +293,8 @@ export class PaymentDashboardService {
             projectManagerId: memberByRole("PROJECT_MANAGER")?.id || contract.project?.team?.teamLead?.id || null,
             account: memberByRole("ACCOUNT")?.fullName || null,
             sellingPrice: money(contract.sellingPrice),
-            vatRate: money(contract.vatRate || 8),
-            vatAmount: money(contract.vatAmount) || money(contract.sellingPrice) * money(contract.vatRate || 8) / 100,
+            vatRate: contractVatRate,
+            vatAmount: money(contract.vatAmount) || money(contract.sellingPrice) * contractVatRate / 100,
             totalWithVat,
             paidAmount,
             unpaidAmount,

@@ -2,7 +2,24 @@ import Decimal from "decimal.js";
 
 Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 
-export const DEFAULT_VAT_RATE = 8;
+export const VAT_RATE_2026 = 8;
+export const VAT_RATE_2027 = 10;
+export const VAT_2027_EFFECTIVE_AT = new Date("2027-01-01T00:00:00+07:00");
+export const DEFAULT_VAT_RATE = VAT_RATE_2026;
+
+export const getDefaultVatRate = (referenceDate: Date | string | number = new Date()): number => {
+    const parsed = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
+    if (Number.isNaN(parsed.getTime())) return VAT_RATE_2026;
+    return parsed.getTime() >= VAT_2027_EFFECTIVE_AT.getTime() ? VAT_RATE_2027 : VAT_RATE_2026;
+};
+
+export const resolveVatRate = (vatRate: unknown, referenceDate: Date | string | number = new Date()): number => {
+    if (vatRate !== undefined && vatRate !== null && vatRate !== "") {
+        const parsed = toDecimal(vatRate, NaN);
+        if (parsed.isFinite() && parsed.gte(0)) return parsed.toNumber();
+    }
+    return getDefaultVatRate(referenceDate);
+};
 
 export type MoneyInput = string | number | Decimal | null | undefined;
 
@@ -53,10 +70,10 @@ export const roundUnitSellingPrice = (value: unknown): number =>
 
 export const calculatePricingTotalsDecimal = (
     sellingPrice: unknown,
-    vatRate: unknown = DEFAULT_VAT_RATE
+    vatRate: unknown = getDefaultVatRate()
 ): PricingTotalsDecimal => {
     const net = toDecimal(sellingPrice);
-    const rate = toDecimal(vatRate, DEFAULT_VAT_RATE);
+    const rate = toDecimal(vatRate, getDefaultVatRate());
     // Giữ nguyên quy tắc: VAT không làm tròn ở cấp lưu DB
     const vatAmount = net.mul(rate).div(100);
     const totalWithVat = net.plus(vatAmount);
@@ -71,7 +88,7 @@ export const calculatePricingTotalsDecimal = (
 
 export const calculatePricingTotals = (
     sellingPrice: unknown,
-    vatRate: unknown = DEFAULT_VAT_RATE
+    vatRate: unknown = getDefaultVatRate()
 ): PricingTotals => {
     const dec = calculatePricingTotalsDecimal(sellingPrice, vatRate);
     return {
@@ -85,7 +102,7 @@ export const calculatePricingTotals = (
 export const calculateLinePricingDecimal = (
     unitSellingPrice: unknown,
     quantity: unknown = 1,
-    vatRate: unknown = DEFAULT_VAT_RATE
+    vatRate: unknown = getDefaultVatRate()
 ): PricingTotalsDecimal & { unitSellingPrice: Decimal; quantity: Decimal } => {
     const roundedUnitPrice = roundUnitSellingPriceDecimal(unitSellingPrice);
     const normalizedQuantity = toDecimal(quantity, 1);
@@ -102,7 +119,7 @@ export const calculateLinePricingDecimal = (
 export const calculateLinePricing = (
     unitSellingPrice: unknown,
     quantity: unknown = 1,
-    vatRate: unknown = DEFAULT_VAT_RATE
+    vatRate: unknown = getDefaultVatRate()
 ): PricingTotals & { unitSellingPrice: number; quantity: number } => {
     const dec = calculateLinePricingDecimal(unitSellingPrice, quantity, vatRate);
     return {

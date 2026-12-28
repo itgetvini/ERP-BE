@@ -16,7 +16,7 @@ import { buildDefaultTaskNickname } from "../../../shared/helpers/TaskNickname.h
 import { NotificationService } from "../../notification/services/Notification.Service";
 import { EntityManager, In } from "typeorm";
 import { UserRole } from "../../account/entities/Account.entity";
-import { calculatePricingTotals, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
+import { calculatePricingTotals, resolveVatRate, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
 import { CONTRACT_ADDENDUM_EVENTS } from "../events/ContractAddendumEmitter";
 
 export class ContractAddendumService {
@@ -247,7 +247,7 @@ export class ContractAddendumService {
             await this.milestoneRepository.save(milestones);
         }
 
-        Object.assign(addendum, calculatePricingTotals(totalSellingPrice));
+        Object.assign(addendum, calculatePricingTotals(totalSellingPrice, resolveVatRate(addendum.contract?.vatRate, addendum.createdAt)));
         addendum.cost = totalCost; // Update addendum cost estimate
         const saved = await this.addendumRepository.save(addendum);
         await publishAddendumEvent(CONTRACT_ADDENDUM_EVENTS.UPDATED, saved);
@@ -277,7 +277,7 @@ export class ContractAddendumService {
         const contract = addendum.contract;
         Object.assign(contract, calculatePricingTotals(
             Number(contract.sellingPrice) + Number(addendum.sellingPrice),
-            contract.vatRate || 8
+            resolveVatRate(contract.vatRate, contract.createdAt)
         ));
         contract.cost = Number(contract.cost || 0) + Number(addendum.cost || 0);
         await this.contractRepository.save(contract);
@@ -318,7 +318,7 @@ export class ContractAddendumService {
         }
 
         // 2. Record the scale down amount (negative)
-        Object.assign(addendum, calculatePricingTotals(-Math.abs(data.refundAmount)));
+        Object.assign(addendum, calculatePricingTotals(-Math.abs(data.refundAmount), resolveVatRate(addendum.contract?.vatRate, addendum.createdAt)));
         addendum.name += " (Cắt giảm hạng mục)";
 
         const saved = await this.addendumRepository.save(addendum);
@@ -365,7 +365,7 @@ export class ContractAddendumService {
             addendum.cost = calculateServiceAddendumCost(updatedItems);
         }
         Object.assign(addendum, calculatePricingTotals(addendum.selectedItems.reduce((sum, item) =>
-            sum + Number(item.sellingPrice || 0) * Number(item.quantity || 1), 0)));
+            sum + Number(item.sellingPrice || 0) * Number(item.quantity || 1), 0), resolveVatRate(addendum.vatRate, addendum.createdAt)));
     }
 
     private assertCanResubmit(userInfo?: { role?: string }) {

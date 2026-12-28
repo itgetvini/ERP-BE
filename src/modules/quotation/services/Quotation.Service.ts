@@ -15,7 +15,7 @@ import { opportunityEmitter, OPPORTUNITY_EVENTS } from "../../opportunity/events
 import { ContractService } from "../../contract/services/Contract.Service";
 import { ContractStatus } from "../../contract/entities/Contract.entity";
 import Decimal from "decimal.js";
-import { calculatePricingTotals, calculatePricingTotalsDecimal, calculateLinePricingDecimal, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
+import { calculatePricingTotals, calculatePricingTotalsDecimal, calculateLinePricingDecimal, resolveVatRate, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
 import { validateQuotationBudgets } from "../helpers/QuotationBudgetValidation.helper";
 import { OpportunityServices } from "../../opportunity-service/entities/OpportunityService.entity";
 
@@ -174,8 +174,8 @@ export class QuotationService {
     }
 
     // 1. Create Quotation: Copy from Opportunity Service -> Quotation Details
-    async create(data: { opportunityId: string, note?: string, details?: any[] }, userInfo?: { id: string, userId?: string }) {
-        const { opportunityId, note, details } = data;
+    async create(data: { opportunityId: string, note?: string, details?: any[], vatRate?: number }, userInfo?: { id: string, userId?: string }) {
+        const { opportunityId, note, details, vatRate } = data;
         validatePackageQuantities(details);
 
         const opportunity = await this.opportunityRepository.findOne({
@@ -341,7 +341,8 @@ export class QuotationService {
             }
         }
 
-        const dec = calculatePricingTotalsDecimal(totalDecimal);
+        const resolvedVatRate = resolveVatRate(vatRate);
+        const dec = calculatePricingTotalsDecimal(totalDecimal, resolvedVatRate);
         Object.assign(savedQuotation, {
             totalAmount: dec.sellingPrice.toFixed(6) as any,
             vatRate: dec.vatRate.toFixed(2) as any,
@@ -476,7 +477,7 @@ export class QuotationService {
     }
 
     // 2. Update Quotation Details (Price, Qty)
-    async update(id: string, data: { status?: QuotationStatus, note?: string, details?: any[] }, userInfo?: { id: string, userId?: string, role?: string }) {
+    async update(id: string, data: { status?: QuotationStatus, note?: string, details?: any[], vatRate?: number }, userInfo?: { id: string, userId?: string, role?: string }) {
         validatePackageQuantities(data.details);
         const quotation = await this.getOne(id);
 
@@ -573,7 +574,8 @@ export class QuotationService {
             if (oppServicesToUpdate.length > 0) {
                 await this.opportunityServiceRepository.save(oppServicesToUpdate);
             }
-            const dec = calculatePricingTotalsDecimal(totalDecimal);
+            const resolvedVatRate = resolveVatRate(data.vatRate !== undefined ? data.vatRate : quotation.vatRate, quotation.createdAt);
+            const dec = calculatePricingTotalsDecimal(totalDecimal, resolvedVatRate);
             Object.assign(quotation, {
                 totalAmount: dec.sellingPrice.toFixed(6) as any,
                 vatRate: dec.vatRate.toFixed(2) as any,
@@ -617,7 +619,7 @@ export class QuotationService {
             const addendum = addendumRepo.create({
                 name: quotation.note || `Phụ lục phát sinh - Ver ${quotation.version}`,
                 contract: contract,
-                ...calculatePricingTotals(quotation.totalAmount),
+                ...calculatePricingTotals(quotation.totalAmount, resolveVatRate(quotation.vatRate, quotation.createdAt)),
                 cost: quotation.details.reduce((sum, d) => sum + Number(d.costAtSale), 0),
                 status: AddendumStatus.DRAFT
             });

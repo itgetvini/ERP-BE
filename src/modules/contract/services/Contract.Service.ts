@@ -25,7 +25,7 @@ import { CustomerService } from "../../customer/services/Customer.Service";
 import { MemberRole, memberHasRole } from "../../project/entities/TeamMember.entity";
 import { ProjectStatus } from "../../project/entities/Project.entity";
 import { normalizeNickname } from "../../../shared/helpers/TaskNickname.helper";
-import { calculatePricingTotals, getContractCollectibleTotal, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
+import { calculatePricingTotals, getContractCollectibleTotal, resolveVatRate, roundUnitSellingPrice } from "../../../shared/helpers/PricingTax.helper";
 
 export class ContractService {
     private contractRepository = AppDataSource.getRepository(Contracts);
@@ -545,9 +545,14 @@ export class ContractService {
             }
         }
 
+        const approvedQuoteForVat = quotationId
+            ? opportunity?.quotations?.find(q => q.id === quotationId)
+            : opportunity?.quotations?.find(q => q.status === QuotationStatus.APPROVED);
+        const resolvedVatRate = resolveVatRate(contractData.vatRate ?? approvedQuoteForVat?.vatRate);
+
         const contract = this.contractRepository.create(SecurityService.withTenant({
             ...contractData,
-            ...calculatePricingTotals(finalSellingPrice || 0),
+            ...calculatePricingTotals(finalSellingPrice || 0, resolvedVatRate),
             cost: finalCost || 0,
             customer: customer,
             opportunity: opportunity,
