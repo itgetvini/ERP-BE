@@ -222,7 +222,7 @@ export class AcceptanceService {
       .createQueryBuilder("user")
       .innerJoin("user.accounts", "account")
       .where("account.role IN (:...roles)", {
-        roles: ["BOD", "ADMIN", "ADMIN_SALE", "PM"],
+        roles: ["BOD", "ADMIN", "ADMIN_SALE", "PM", "ACCOUNT"],
       })
       .getMany();
 

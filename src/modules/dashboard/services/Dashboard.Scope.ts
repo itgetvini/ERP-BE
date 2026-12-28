@@ -57,7 +57,7 @@ const intersection = (left: string[], right: string[]) => {
 
 export function resolveDashboardScope(input: DashboardScopeInput): ResolvedDashboardScope {
     const isSystemViewer = [UserRole.ADMIN, UserRole.BOD].includes(input.viewerRole);
-    const isPMViewer = input.viewerRole === UserRole.PM;
+    const isPMViewer = [UserRole.PM, UserRole.ACCOUNT].includes(input.viewerRole);
     const isExcludedSaleRole = [UserRole.BD, UserRole.ADMIN_SALE].includes(input.viewerRole);
     const isAccountViewer = !isExcludedSaleRole && Boolean(input.isAccountViewer);
     const hasManagementScope = !isExcludedSaleRole && (isPMViewer || input.managedProjectIds.length > 0);

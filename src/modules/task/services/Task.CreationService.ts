@@ -35,7 +35,7 @@ export class TaskCreationService extends TaskBaseService {
     }, currentUser?: { id: string; userId?: string; role?: string }) {
         const actorUserId = await this.resolveActorUserId(currentUser);
         if (!actorUserId) throw this.httpError("Bạn cần đăng nhập để tạo công việc nội bộ", 401);
-        const isManager = [UserRole.ADMIN, UserRole.BOD, UserRole.PM].includes(currentUser?.role as UserRole);
+        const isManager = [UserRole.ADMIN, UserRole.BOD, UserRole.PM, UserRole.ACCOUNT].includes(currentUser?.role as UserRole);
         if (!isManager) {
             throw this.httpError("Chỉ Quản lý (Admin, BOD, PM) mới có quyền tạo công việc nội bộ", 403);
         }

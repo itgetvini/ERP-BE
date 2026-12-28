@@ -24,7 +24,7 @@ const upload = multer({
 
 const aiElementController = new AiElementController();
 
-const aiElementRoles = roleMiddleware(["ADMIN", "BOD", "PM", "DESIGNER", "EDITOR_V"]);
+const aiElementRoles = roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT", "DESIGNER", "EDITOR_V"]);
 
 router.post(
     "/create",

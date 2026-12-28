@@ -8,7 +8,7 @@ import { CreateAnnouncementCommentDTO } from "../dto/AnnouncementComment.dto"
 const router = Router()
 const announcementController = new AnnouncementController()
 
-const MANAGE_ROLES = ["BOD", "ADMIN", "PM"]
+const MANAGE_ROLES = ["BOD", "ADMIN", "PM", "ACCOUNT"]
 
 router.get("/", announcementController.getAll)
 router.put("/:id/read", announcementController.markAsRead)

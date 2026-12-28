@@ -5,7 +5,7 @@ import { roleMiddleware } from "../../../shared/middlewares/Role.Middleware";
 const router = Router();
 const referralPartnerController = new ReferralPartnerController();
 
-const PARTNER_VIEW_ROLES = ["ADMIN", "BOD", "BD", "ADMIN_SALE", "PM"];
+const PARTNER_VIEW_ROLES = ["ADMIN", "BOD", "BD", "ADMIN_SALE", "PM", "ACCOUNT"];
 const PARTNER_MANAGE_ROLES = ["ADMIN", "BOD"];
 
 router.get("/", roleMiddleware(PARTNER_VIEW_ROLES), referralPartnerController.getAll);

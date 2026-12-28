@@ -26,7 +26,7 @@ const upload = multer({
 const videoGenerationController = new VideoGenerationController();
 const motionGenerationController = new MotionGenerationController();
 
-const aiVideoRoles = roleMiddleware(["ADMIN", "BOD", "PM", "EDITOR_V", "DESIGNER"]);
+const aiVideoRoles = roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT", "EDITOR_V", "DESIGNER"]);
 
 // ── Video generation (image-to-video, Kling/BytePlus) ─────────────────────
 router.post(

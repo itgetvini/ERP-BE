@@ -65,7 +65,7 @@ export class DashboardScopeService {
         }
 
         const isSystemViewer = [UserRole.ADMIN, UserRole.BOD].includes(actor.role);
-        const isPMViewer = actor.role === UserRole.PM;
+        const isPMViewer = [UserRole.PM, UserRole.ACCOUNT].includes(actor.role);
         const requestedAnotherUser = Boolean(requestedUserId && requestedUserId !== viewerUserId);
         const needPersonalProjects = requestedAnotherUser || (!isSystemViewer && (!isPMViewer || mode === "personal"));
 
@@ -107,7 +107,7 @@ export class DashboardScopeService {
             project.team?.members?.some(member =>
                 member.user?.id === viewerUserId && memberHasRole(member, MemberRole.ACCOUNT)
             ) ||
-            (project.team?.teamLead?.id === viewerUserId && actor.role !== UserRole.PM)
+            (project.team?.teamLead?.id === viewerUserId && ![UserRole.PM, UserRole.ACCOUNT].includes(actor.role))
         );
 
         const isAccountViewer = isTeamLeadOrAccount;
@@ -117,7 +117,7 @@ export class DashboardScopeService {
 
             return project.team?.members?.some(member => {
                 if (member.user?.id !== viewerUserId) return false;
-                return actor.role === UserRole.PM
+                return [UserRole.PM, UserRole.ACCOUNT].includes(actor.role)
                     ? memberHasRole(member, MemberRole.PROJECT_MANAGER)
                     : memberHasRole(member, MemberRole.ACCOUNT);
             });

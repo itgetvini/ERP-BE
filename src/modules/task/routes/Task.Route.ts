@@ -35,8 +35,8 @@ router.get("/assignee/:userId/daily-workload", taskController.getDailyWorkloadBy
 // Đặt trước "/:id" vì đây là route 2 segment, tránh nhầm với việc thêm route "/:id/..." khác sau này.
 router.get("/project/:projectId", taskController.getByProject);
 router.get("/:id", taskController.getOne);
-router.post("/", roleMiddleware(["ADMIN", "BOD", "PM", "BD", "ADMIN_SALE"]), validationMiddleware(CreateTaskDTO), taskController.create);
-router.post("/internal", roleMiddleware(["ADMIN", "BOD", "PM"]), taskController.createInternal);
+router.post("/", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT", "BD", "ADMIN_SALE"]), validationMiddleware(CreateTaskDTO), taskController.create);
+router.post("/internal", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), taskController.createInternal);
 router.put("/bulk-assign", validationMiddleware(BulkTaskAssignmentDTO), taskController.bulkAssign);
 router.patch("/bulk-unassign", validationMiddleware(BulkUnassignTasksDTO), taskController.bulkUnassign);
 router.patch("/bulk-start", validationMiddleware(BulkStartTasksDTO), taskController.bulkStart);
@@ -47,7 +47,7 @@ router.put("/:id/assign", validationMiddleware(TaskAssignmentDTO), taskControlle
 router.patch("/:id/submit-result", taskController.submitResult);
 router.patch("/:id/submit-result-file", upload.single("file"), taskController.submitResultFile);
 router.patch("/:id/submit-result-review", taskController.submitResultForReview);
-router.delete("/:id", roleMiddleware(["ADMIN", "BOD", "PM"]), taskController.delete);
+router.delete("/:id", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), taskController.delete);
 router.patch("/:id/reassign", taskController.reassign);
 router.post('/:id/request-support', taskController.requestSupport);
 // Deprecated cross-team support routes

@@ -8,6 +8,7 @@ export enum UserRole {
     ADMIN_SALE = "ADMIN_SALE",
     BD = "BD",
     PM = "PM",
+    ACCOUNT = "ACCOUNT",
     CONTENT_A = "CONTENT_A",
     CONTENT_B = "CONTENT_B",
     CONTENT_C = "CONTENT_C",
@@ -51,6 +52,7 @@ export const PROJECT_MANAGEMENT_ROLES = [
     UserRole.BOD,
     UserRole.ADMIN,
     UserRole.PM,
+    UserRole.ACCOUNT,
 ];
 
 export const isStaffRole = (role?: string): role is UserRole => STAFF_ROLES.includes(role as UserRole);

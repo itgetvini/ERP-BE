@@ -7,7 +7,7 @@ const controller = new PaymentDashboardController();
 
 router.get(
     "/",
-    roleMiddleware(["BOD", "ADMIN", "ADMIN_SALE", "PM", "BD"]),
+    roleMiddleware(["BOD", "ADMIN", "ADMIN_SALE", "PM", "ACCOUNT", "BD"]),
     controller.getDashboard
 );
 

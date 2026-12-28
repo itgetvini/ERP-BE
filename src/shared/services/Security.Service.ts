@@ -45,8 +45,8 @@ export class SecurityService {
             ], userInfo);
         }
 
-        // Staff and PM have no access to the opportunity list
-        if (isStaffRole(role) || role === UserRole.PM) {
+        // Staff and PM/ACCOUNT have no access to the opportunity list
+        if (isStaffRole(role) || [UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             throw new Error("FORBIDDEN_ACCESS");
         }
 
@@ -70,8 +70,8 @@ export class SecurityService {
             return SecurityService.withTenant({ createdBy: { accounts: { id: id } } }, userInfo);
         }
 
-        // Staff and PM have no access to the customer list
-        if (isStaffRole(role) || role === UserRole.PM) {
+        // Staff and PM/ACCOUNT have no access to the customer list
+        if (isStaffRole(role) || [UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             throw new Error("FORBIDDEN_ACCESS");
         }
 
@@ -85,8 +85,8 @@ export class SecurityService {
     static getContractFilters(userInfo: ActorInfo): any {
         const { id, role } = userInfo;
 
-        // Full read access for internal management roles, sales admin, and PM.
-        if ([UserRole.BOD, UserRole.ADMIN, UserRole.ADMIN_SALE, UserRole.PM].includes(role as UserRole)) {
+        // Full read access for internal management roles, sales admin, and PM/ACCOUNT.
+        if ([UserRole.BOD, UserRole.ADMIN, UserRole.ADMIN_SALE, UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             return SecurityService.getTenantWhere(userInfo);
         }
 
@@ -120,8 +120,8 @@ export class SecurityService {
             return SecurityService.getTenantWhere(userInfo);
         }
 
-        // PM only sees projects where they are explicitly assigned as PROJECT_MANAGER.
-        if (role === UserRole.PM) {
+        // PM/ACCOUNT only sees projects where they are explicitly assigned as team member / helper / support lead.
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             const uid = userInfo.userId || "__UNLINKED_PM__";
             return SecurityService.withTenant([
                 { team: { members: { user: { id: uid } } } },   // là thành viên bất kỳ
@@ -174,8 +174,8 @@ export class SecurityService {
             ], userInfo);
         }
 
-        // Staff and PM have no access to payment milestones
-        if (isStaffRole(role) || role === UserRole.PM) {
+        // Staff and PM/ACCOUNT have no access to payment milestones
+        if (isStaffRole(role) || [UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             throw new Error("FORBIDDEN_ACCESS");
         }
 
@@ -202,8 +202,8 @@ export class SecurityService {
             ], userInfo);
         }
 
-        // Staff and PM have no access to debts
-        if (isStaffRole(role) || role === UserRole.PM) {
+        // Staff and PM/ACCOUNT have no access to debts
+        if (isStaffRole(role) || [UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             throw new Error("FORBIDDEN_ACCESS");
         }
 
@@ -228,9 +228,9 @@ export class SecurityService {
             return SecurityService.getTenantWhere(userInfo);
         }
 
-        // PM sees tasks in projects they manage and the shared queue of
+        // PM/ACCOUNT sees tasks in projects they manage and the shared queue of
         // opportunity-level Video AI demo tasks that PMs are notified to assign.
-        if (role === UserRole.PM) {
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
             return SecurityService.withTenant([
                 {
                     project: {

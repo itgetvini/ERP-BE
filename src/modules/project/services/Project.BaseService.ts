@@ -102,7 +102,7 @@ export class ProjectBaseService {
         if (!userInfo) return false;
         if (isManagementRole(userInfo.role)) return true;
         const actorUserId = userInfo.userId || userInfo.id;
-        if (userInfo.role === UserRole.PM) {
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(userInfo.role as UserRole)) {
             return project.team?.members?.some(member =>
                 member.user?.id === actorUserId && memberHasRole(member, MemberRole.PROJECT_MANAGER)
             ) || false;
@@ -112,7 +112,7 @@ export class ProjectBaseService {
 
     protected canCreateProjectWork(userInfo?: { id: string, role: string, userId?: string }) {
         if (!userInfo) return false;
-        return [UserRole.ADMIN, UserRole.PM].includes(userInfo.role as UserRole);
+        return [UserRole.ADMIN, UserRole.PM, UserRole.ACCOUNT].includes(userInfo.role as UserRole);
     }
 
     protected mapContractServiceToMonthlyItem(cs: ContractServices) {
@@ -650,7 +650,7 @@ export class ProjectBaseService {
         });
 
         if (!project) {
-            if (userInfo?.role === UserRole.PM) {
+            if ([UserRole.PM, UserRole.ACCOUNT].includes(userInfo?.role as UserRole)) {
                 const exists = await this.projectRepository.exist({ where: { id } });
                 if (exists) throw new Error("FORBIDDEN_ACCESS");
             }

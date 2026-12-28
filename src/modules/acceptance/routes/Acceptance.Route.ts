@@ -16,6 +16,7 @@ const ACCEPTANCE_REQUESTER_ROLES: UserRole[] = [
   UserRole.ADMIN_SALE,
   UserRole.BD,
   UserRole.PM,
+  UserRole.ACCOUNT,
   ...STAFF_ROLES,
 ];
 

@@ -144,7 +144,7 @@ export class ProjectQueryService extends ProjectBaseService {
         });
 
         if (!project) {
-            if (userInfo?.role === UserRole.PM) {
+            if ([UserRole.PM, UserRole.ACCOUNT].includes(userInfo?.role as UserRole)) {
                 const exists = await this.projectRepository.exist({ where: { contract: { id: contractId } } });
                 if (exists) throw new Error("FORBIDDEN_ACCESS");
             }

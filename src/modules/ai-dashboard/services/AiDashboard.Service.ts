@@ -29,6 +29,7 @@ const MEMBER_VIEW_ROLES = new Set<string>([
     UserRole.BOD,
     UserRole.ADMIN,
     UserRole.PM,
+    UserRole.ACCOUNT,
     UserRole.ADMIN_SALE,
 ]);
 

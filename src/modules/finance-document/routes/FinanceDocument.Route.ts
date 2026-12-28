@@ -5,7 +5,7 @@ import { roleMiddleware } from "../../../shared/middlewares/Role.Middleware";
 const router = Router();
 const controller = new FinanceDocumentController();
 
-const financeDocRoles = roleMiddleware(["ADMIN", "BOD", "ADMIN_SALE", "ACCOUNTANT", "PM"]);
+const financeDocRoles = roleMiddleware(["ADMIN", "BOD", "ADMIN_SALE", "ACCOUNTANT", "PM", "ACCOUNT"]);
 
 router.get("/contracts/:contractId", financeDocRoles, controller.getByContract);
 router.post("/acceptance-minutes", financeDocRoles, controller.createAcceptanceMinute);

@@ -234,7 +234,7 @@ export class ProjectAssignmentService extends ProjectBaseService {
 
         const actorUserId = actor?.userId || actor?.id;
         const isAdmin = actor?.role === UserRole.ADMIN;
-        const isAssignedPm = actor?.role === UserRole.PM && project.team?.members?.some(member =>
+        const isAssignedPm = [UserRole.PM, UserRole.ACCOUNT].includes(actor?.role as UserRole) && project.team?.members?.some(member =>
             memberHasRole(member, MemberRole.PROJECT_MANAGER) && member.user?.id === actorUserId
         );
 

@@ -369,7 +369,7 @@ export class ContractAddendumService {
     }
 
     private assertCanResubmit(userInfo?: { role?: string }) {
-        if (![UserRole.PM, UserRole.ADMIN].includes(userInfo?.role as UserRole)) {
+        if (![UserRole.PM, UserRole.ACCOUNT, UserRole.ADMIN].includes(userInfo?.role as UserRole)) {
             throw new Error("Bạn không có quyền gửi lại phụ lục");
         }
     }

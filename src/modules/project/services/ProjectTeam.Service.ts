@@ -90,7 +90,7 @@ export class ProjectTeamService {
                 roles: { role: MemberRole.PROJECT_MANAGER }
             })
         });
-        if (actor.role !== UserRole.PM || !projectManagerMembership) {
+        if (![UserRole.PM, UserRole.ACCOUNT].includes(actor.role as UserRole) || !projectManagerMembership) {
             throw this.httpError("Bạn không có quyền quản lý team này", 403);
         }
     }
@@ -104,7 +104,7 @@ export class ProjectTeamService {
         await this.assertCanManageTeam(teamId, actor);
 
         const actorUserId = actor.userId || actor.id;
-        if (actor.role === UserRole.PM && actorUserId === targetUserId) {
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(actor.role as UserRole) && actorUserId === targetUserId) {
             throw this.httpError("PM không được tự thêm hoặc cập nhật vai trò của bản thân", 403);
         }
 

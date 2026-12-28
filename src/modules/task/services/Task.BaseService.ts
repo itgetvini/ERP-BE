@@ -191,7 +191,7 @@ export class TaskBaseService {
         const actorUserId = this.getActorUserId(actor);
         if (!actorUserId || !team) return false;
 
-        if (actor?.role === UserRole.PM) {
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(actor?.role as UserRole)) {
             return team.members?.some(member =>
                 member.user?.id === actorUserId && memberHasRole(member, MemberRole.PROJECT_MANAGER)
             ) || team.members?.some(member =>
@@ -334,7 +334,7 @@ export class TaskBaseService {
             task.opportunityId && task.opportunityServiceJob?.isBriefVideo
         );
 
-        if (actor?.role === UserRole.PM &&
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(actor?.role as UserRole) &&
             !isOpportunityVideoDemo &&
             !this.isProjectOperatorFromTeam(task.project?.team, actor)) {
             throw this.httpError("Bạn không có quyền xem công việc ngoài dự án được phân công", 403);

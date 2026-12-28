@@ -5,7 +5,7 @@ import { roleMiddleware } from "../../../shared/middlewares/Role.Middleware";
 const router = Router();
 const teamController = new ProjectTeamController();
 
-const teamManageRoles = roleMiddleware(["ADMIN", "BOD", "PM"]);
+const teamManageRoles = roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]);
 
 router.get("/", teamController.getAll);
 router.get("/:id", teamController.getOne);

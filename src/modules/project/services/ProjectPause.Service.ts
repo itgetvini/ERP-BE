@@ -79,7 +79,7 @@ export class ProjectPauseService extends ProjectBaseService {
         if (!actor?.role) throw this.httpError("Bạn cần đăng nhập để thực hiện", 401);
         if (isManagementRole(actor.role)) return;
 
-        if (actor.role === UserRole.PM) {
+        if ([UserRole.PM, UserRole.ACCOUNT].includes(actor.role as UserRole)) {
             if (!this.isProjectOperator(project, actor)) {
                 throw this.httpError("Bạn không phải PM của dự án này", 403);
             }

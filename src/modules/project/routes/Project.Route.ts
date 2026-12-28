@@ -96,16 +96,16 @@ router.post(
 );
 
 
-router.post("/assign", roleMiddleware(["ADMIN", "BOD", "PM"]), validationMiddleware(AssignTeamDTO), projectController.assign);
-router.post("/:id/confirm", roleMiddleware(["ADMIN", "BOD", "PM"]), projectController.confirm);
+router.post("/assign", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), validationMiddleware(AssignTeamDTO), projectController.assign);
+router.post("/:id/confirm", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), projectController.confirm);
 router.put(
     "/:id",
-    roleMiddleware(["ADMIN", "PM"]),
+    roleMiddleware(["ADMIN", "PM", "ACCOUNT"]),
     validationMiddleware(UpdateProjectDTO),
     projectController.update
 );
-router.post("/:id/monthly-work-addendums", roleMiddleware(["ADMIN", "BOD", "PM", "BD"]), projectController.createMonthlyWorkAddendum);
-router.post("/:id/service-addendums", roleMiddleware(["ADMIN", "BOD", "PM", "BD"]), projectController.createServiceAddendum);
+router.post("/:id/monthly-work-addendums", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT", "BD"]), projectController.createMonthlyWorkAddendum);
+router.post("/:id/service-addendums", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT", "BD"]), projectController.createServiceAddendum);
 // Chỉ để trích xuất text: nhận file thẳng từ trình duyệt, ghi tạm ra đĩa, xong là xoá.
 const EXTRACT_TMP_PREFIX = "pd-extract-";
 const EXTRACT_TMP_MAX_AGE_MS = 60 * 60 * 1000;
@@ -172,7 +172,7 @@ router.post(
 // );
 router.post(
     "/:id/sync-service-jobs",
-    roleMiddleware(["ADMIN", "PM"]),
+    roleMiddleware(["ADMIN", "PM", "ACCOUNT"]),
     projectController.syncServiceJobs
 );
 router.post("/:id/product-descriptions/extract-file", projectController.extractProductDescriptionFile);
