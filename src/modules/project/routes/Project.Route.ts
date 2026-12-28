@@ -97,7 +97,8 @@ router.post(
 
 
 router.post("/assign", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), validationMiddleware(AssignTeamDTO), projectController.assign);
-router.post("/:id/confirm", roleMiddleware(["ADMIN", "BOD", "PM", "ACCOUNT"]), projectController.confirm);
+// Không chặn roleMiddleware ở đây: quyền nhận dự án kiểm tra theo role ACCOUNT trong team dự án (hoặc ADMIN) tại service
+router.post("/:id/confirm", projectController.confirm);
 router.put(
     "/:id",
     roleMiddleware(["ADMIN", "PM", "ACCOUNT"]),

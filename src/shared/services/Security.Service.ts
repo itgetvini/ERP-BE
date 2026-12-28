@@ -228,20 +228,19 @@ export class SecurityService {
             return SecurityService.getTenantWhere(userInfo);
         }
 
-        // PM/ACCOUNT sees tasks in projects they manage and the shared queue of
+        // PM/ACCOUNT sees their own tasks (assignee/supervisor/helper), tasks in projects
+        // they manage or lead (PROJECT_MANAGER/ACCOUNT/teamLead), and the shared queue of
         // opportunity-level Video AI demo tasks that PMs are notified to assign.
         if ([UserRole.PM, UserRole.ACCOUNT].includes(role as UserRole)) {
+            const linkedUserId = userId || "__UNLINKED_PM__";
             return SecurityService.withTenant([
-                {
-                    project: {
-                        team: {
-                            members: {
-                                user: { id: userId || "__UNLINKED_PM__" },
-                                roles: { role: "PROJECT_MANAGER" }
-                            }
-                        }
-                    }
-                },
+                { assignee: { id: linkedUserId } },
+                { supervisor: { id: linkedUserId } },
+                { helper: { id: linkedUserId } },
+                { supportLeadId: linkedUserId },
+                { project: { team: { teamLead: { id: linkedUserId } } } },
+                { project: { team: { members: { user: { id: linkedUserId }, roles: { role: "ACCOUNT" } } } } },
+                { project: { team: { members: { user: { id: linkedUserId }, roles: { role: "PROJECT_MANAGER" } } } } },
                 {
                     opportunityId: Not(IsNull()),
                     opportunityServiceJob: { isBriefVideo: true }
