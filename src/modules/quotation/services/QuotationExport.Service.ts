@@ -30,34 +30,34 @@ function formatDate(date: Date | string | undefined) {
 }
 
 function getItems(details: Quotations["details"]): ExportItem[] {
-    const groups = new Map<string, ExportItem[]>();
-    const sections: ExportItem[][] = [];
+    const merged = new Map<string, Extract<ExportItem, { kind: "service" }>>();
 
     for (const detail of details ?? []) {
-        const service: ExportItem = {
-            kind: "service",
-            name: detail.name || detail.service?.name || detail.job?.name || "Dịch vụ",
-            description: detail.service?.description || "",
-            unit: detail.service?.unit || detail.job?.unit || "",
-            quantity: asFiniteNumber(detail.quantity ?? 1, 1),
-            unitPrice: asFiniteNumber(detail.sellingPrice)
-        };
-        const packageName = detail.packageName?.trim();
-        if (!packageName || packageName === "STANDALONE") {
-            sections.push([service]);
+        const serviceId = String(detail.serviceId || detail.service?.id || detail.job?.id || "");
+        const name = (detail.name || detail.service?.name || detail.job?.name || "Dịch vụ").trim();
+        const description = (detail.service?.description || "").trim();
+        const unit = (detail.service?.unit || detail.job?.unit || "").trim();
+        const quantity = asFiniteNumber(detail.quantity ?? 1, 1);
+        const unitPrice = asFiniteNumber(detail.sellingPrice);
+
+        const key = JSON.stringify([serviceId, name, description, unit, unitPrice]);
+        const existing = merged.get(key);
+        if (existing) {
+            existing.quantity += quantity;
             continue;
         }
 
-        const key = detail.packageKey || detail.servicePackageId || packageName;
-        let group = groups.get(key);
-        if (!group) {
-            group = [{ kind: "package", name: packageName.toLocaleUpperCase("vi-VN") }];
-            groups.set(key, group);
-            sections.push(group);
-        }
-        group.push(service);
+        merged.set(key, {
+            kind: "service",
+            name,
+            description,
+            unit,
+            quantity,
+            unitPrice
+        });
     }
-    return sections.flat();
+
+    return Array.from(merged.values());
 }
 
 const columns = "ABCDEFGH";
