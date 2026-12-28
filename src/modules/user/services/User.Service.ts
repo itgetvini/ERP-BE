@@ -74,10 +74,9 @@ export class UserService {
         });
 
         if (!user) throw new Error("Không tìm thấy người dùng");
-        return {
-            ...(user as any),
-            account: (user as any).accounts?.[0]
-        };
+        const userWithAccount = user as Users & { account?: Accounts };
+        userWithAccount.account = user.accounts?.[0];
+        return userWithAccount;
     }
 
     async getAll(filters: { role?: string, month?: number, year?: number } = {}, viewer?: UserViewer) {
