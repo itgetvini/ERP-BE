@@ -156,5 +156,29 @@ export const clientIntegrityMiddleware = async (
         return next();
     }
 
+    // Same-origin GET/HEAD qua reverse proxy (VD: Nginx): trình duyệt không gửi header Origin
+    // mà gửi Referer và/hoặc Sec-Fetch-Site: same-origin
+    if (!origin && (req.method === 'GET' || req.method === 'HEAD')) {
+        const referer = req.headers.referer;
+        if (referer) {
+            try {
+                const refererOrigin = new URL(referer).origin;
+                if (isAllowedOrigin(refererOrigin)) {
+                    return next();
+                }
+            } catch {
+                // Ignore malformed Referer
+            }
+        }
+        const secFetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+        const host = req.headers.host;
+        if (secFetchSite === 'same-origin' && host) {
+            const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+            if (isAllowedOrigin(`${proto}://${host}`)) {
+                return next();
+            }
+        }
+    }
+
     return fail(res, 403) as any;
 };
