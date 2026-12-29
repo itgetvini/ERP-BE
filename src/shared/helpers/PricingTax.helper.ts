@@ -5,13 +5,10 @@ Decimal.set({ precision: 40, rounding: Decimal.ROUND_HALF_UP });
 export const VAT_RATE_2026 = 8;
 export const VAT_RATE_2027 = 10;
 export const VAT_2027_EFFECTIVE_AT = new Date("2027-01-01T00:00:00+07:00");
-export const DEFAULT_VAT_RATE = VAT_RATE_2026;
+export const DEFAULT_VAT_RATE = 10;
 
-export const getDefaultVatRate = (referenceDate: Date | string | number = new Date()): number => {
-    const parsed = referenceDate instanceof Date ? referenceDate : new Date(referenceDate);
-    if (Number.isNaN(parsed.getTime())) return VAT_RATE_2026;
-    return parsed.getTime() >= VAT_2027_EFFECTIVE_AT.getTime() ? VAT_RATE_2027 : VAT_RATE_2026;
-};
+export const getDefaultVatRate = (_referenceDate: Date | string | number = new Date()): number =>
+    DEFAULT_VAT_RATE;
 
 export const resolveVatRate = (vatRate: unknown, referenceDate: Date | string | number = new Date()): number => {
     if (vatRate !== undefined && vatRate !== null && vatRate !== "") {
@@ -40,7 +37,7 @@ export type PricingTotals = {
 /**
  * Parse an unknown/string/number value directly into Decimal without passing through native Number().
  * Tuân thủ hành vi tương thích:
- * - undefined: fallback (ví dụ vatRate mặc định 8%, quantity mặc định 1)
+ * - undefined: fallback (ví dụ vatRate mặc định 10%, quantity mặc định 1)
  * - null hoặc "": trả về 0 (ví dụ VAT rỗng = 0%, quantity rỗng = 0)
  */
 export const toDecimal = (value: unknown, fallback: Decimal.Value = 0): Decimal => {

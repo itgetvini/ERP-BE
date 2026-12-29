@@ -66,29 +66,11 @@ const stylesEntry = "xl/styles.xml";
 const stringsEntry = "xl/sharedStrings.xml";
 const drawingEntry = "xl/drawings/drawing1.xml";
 const cellPattern = /<c\b[^>]*?(?:\/>|>[\s\S]*?<\/c>)/g;
-const referenceContentWidth = 1045;
-const drawingLayouts = [
-    { left: 39.5, width: 105.33, height: 41.13 },
-    { left: 884.15, width: 117.04, height: 117.43 },
-    { left: 149.39, width: 746.22, height: 167.97 }
-];
-
-function layoutDrawings(drawing: string, columnWidths: number[], extra: number) {
-    const pixelsPerPoint = columnWidths.reduce((sum, width) => sum + width, 0) / referenceContentWidth;
-    const toEmu = (points: number) => Math.round(points * pixelsPerPoint * 9525);
-    let imageIndex = 0;
-    return drawing.replace(/<xdr:oneCellAnchor\b[^>]*>[\s\S]*?<\/xdr:oneCellAnchor>/g, anchor => {
-        const position = drawingLayouts[imageIndex++];
-        let offset = position.left * pixelsPerPoint;
-        let column = 0;
-        while (offset >= columnWidths[column]) offset -= columnWidths[column++];
-        return anchor
-            .replace(/<xdr:col>\d+<\/xdr:col>/, `<xdr:col>${column}</xdr:col>`)
-            .replace(/<xdr:colOff>\d+<\/xdr:colOff>/, `<xdr:colOff>${Math.round(offset * 9525)}</xdr:colOff>`)
-            .replace(/(<xdr:row>)(\d+)(<\/xdr:row>)/, (_, open, row, close) =>
-                `${open}${Number(row) >= totalStart - 1 ? Number(row) + extra : row}${close}`)
-            .replace(/<xdr:ext\b[^>]*\/>/, `<xdr:ext cx="${toEmu(position.width)}" cy="${toEmu(position.height)}"/>`);
-    });
+function layoutDrawings(drawing: string, extra: number) {
+    return drawing.replace(/<xdr:oneCellAnchor\b[^>]*>[\s\S]*?<\/xdr:oneCellAnchor>/g, anchor =>
+        anchor.replace(/(<xdr:row>)(\d+)(<\/xdr:row>)/, (_, open, row, close) =>
+            `${open}${Number(row) >= totalStart - 1 ? Number(row) + extra : row}${close}`)
+    );
 }
 
 function escapeCellText(value: string) {
@@ -245,13 +227,7 @@ async function buildWorkbook(quotation: Quotations, creatorEmail: string, delive
     archive.file(stylesEntry, styles.replace(/<cellXfs\b[^>]*>[\s\S]*?<\/cellXfs>/,
         () => `<cellXfs count="${xfs.length}">${xfs.join("")}</cellXfs>`));
     archive.file(stringsEntry, updatedStrings.replace(/(<sst\b[^>]*?\bcount=")\d+/, (_, prefix) => prefix + sharedStringCount));
-    const columnWidths = Array.from(sheet.matchAll(/<col\s[^>]*>/g)).flatMap(([column]) => {
-        const [, first] = column.match(/\bmin="(\d+)"/);
-        const [, last] = column.match(/\bmax="(\d+)"/);
-        const [, width] = column.match(/\bwidth="([\d.]+)"/);
-        return Array.from({ length: Number(last) - Number(first) + 1 }, () => Math.round(Number(width) * 7 + 5));
-    });
-    archive.file(drawingEntry, layoutDrawings(drawing, columnWidths, extra));
+    archive.file(drawingEntry, layoutDrawings(drawing, extra));
 
     const fileCode = (opportunity?.opportunityCode || quotation.id).replace(/[^a-zA-Z0-9_-]/g, "-");
     const buffer = await archive.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });

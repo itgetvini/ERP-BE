@@ -66,7 +66,7 @@ export class ContractAddendums extends BaseEntity {
     @Column({ type: "decimal", precision: 15, scale: 3, default: 0 })
     sellingPrice: number; // Có thể âm nếu là phụ lục cắt giảm
 
-    @Column({ type: "decimal", precision: 5, scale: 2, default: 8 })
+    @Column({ type: "decimal", precision: 5, scale: 2, default: 10 })
     vatRate: number;
 
     @Column({ type: "decimal", precision: 18, scale: 6, default: 0 })
