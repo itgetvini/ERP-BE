@@ -12,6 +12,8 @@ import { assertAccountIdentifiersAvailable } from "./AccountIdentifier";
 type AccountActor = { id?: string; userId?: string; role?: string };
 
 const forbiddenError = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
+const badRequestError = (message: string) => Object.assign(new Error(message), { statusCode: 400 });
+const notFoundError = (message: string) => Object.assign(new Error(message), { statusCode: 404 });
 
 export class AccountService {
     private accountRepository = AppDataSource.getRepository(Accounts);
@@ -134,15 +136,20 @@ export class AccountService {
         return account;
     }
 
-    async resetPassword(id: string, newPassword: string, actor?: AccountActor) {
+    async resetPassword(id: string, newPassword: string, actor?: AccountActor, ipAddress?: string) {
         const account = await this.accountRepository.findOne({ where: { id } });
 
         if (!account) {
-            throw new Error("Không tìm thấy tài khoản");
+            throw notFoundError("Không tìm thấy tài khoản");
         }
 
-        if (account.role === UserRole.ADMIN && actor?.role !== UserRole.ADMIN) {
-            throw forbiddenError("Chỉ ADMIN mới có quyền đặt lại mật khẩu tài khoản ADMIN");
+        if (actor?.role !== UserRole.ADMIN) {
+            throw forbiddenError("Chỉ ADMIN mới có quyền đặt lại mật khẩu nhân sự");
+        }
+
+        const isSelf = Boolean(actor && (actor.id === account.id || (actor.userId && actor.userId === account.userId)));
+        if (isSelf) {
+            throw badRequestError("Không thể tự đặt lại mật khẩu của chính mình tại đây. Vui lòng dùng chức năng đổi mật khẩu cá nhân.");
         }
 
         validatePasswordStrength(newPassword);
@@ -157,7 +164,20 @@ export class AccountService {
         );
         await DeviceKeyService.revokeAllForUser(account.userId);
         disconnectUserSockets(account.userId);
-        
+
+        console.info(
+            "[AUDIT] RESET_PASSWORD",
+            JSON.stringify({
+                action: "RESET_PASSWORD",
+                actorId: actor?.id ?? null,
+                actorUserId: actor?.userId ?? null,
+                targetAccountId: account.id,
+                targetUserId: account.userId ?? null,
+                ipAddress: ipAddress ?? null,
+                timestamp: new Date().toISOString()
+            })
+        );
+
         return account;
     }
 }

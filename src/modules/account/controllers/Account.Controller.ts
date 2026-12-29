@@ -50,7 +50,7 @@ export class AccountController {
             if (!newPassword) {
                 return res.status(400).json({ message: "Vui lòng cung cấp mật khẩu mới" });
             }
-            await this.accountService.resetPassword(req.params.id as string, newPassword, req.user);
+            await this.accountService.resetPassword(req.params.id as string, newPassword, req.user, req.ip);
             res.status(200).json({ message: "Đặt lại mật khẩu thành công" });
         } catch (error: any) {
             res.status(error.statusCode || 400).json({ message: error.message });

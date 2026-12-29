@@ -1,17 +1,23 @@
 import { Router } from "express";
 import { AccountController } from "../controllers/Account.Controller";
 import { roleMiddleware } from "../../../shared/middlewares/Role.Middleware";
+import { sensitiveLimiter } from "../../../shared/middlewares/RateLimit.Middleware";
+import { validationMiddleware } from "../../../shared/middlewares/Validation.Middleware";
+import { ResetPasswordDto } from "../dto/ResetPassword.dto";
 
 const router = Router();
 const accountController = new AccountController();
 
-// All routes are restricted to ADMIN or BOD after the /api/accounts auth guard.
-router.use(roleMiddleware(["ADMIN", "BOD"]));
-
-router.get("/", accountController.index);
-router.get("/:id", accountController.show);
-router.put("/:id", accountController.update);
-router.put("/:id/reset-password", accountController.resetPassword);
-router.delete("/:id", accountController.delete);
+router.get("/", roleMiddleware(["ADMIN", "BOD"]), accountController.index);
+router.get("/:id", roleMiddleware(["ADMIN", "BOD"]), accountController.show);
+router.put("/:id", roleMiddleware(["ADMIN", "BOD"]), accountController.update);
+router.put(
+    "/:id/reset-password",
+    roleMiddleware(["ADMIN"]),
+    sensitiveLimiter,
+    validationMiddleware(ResetPasswordDto),
+    accountController.resetPassword
+);
+router.delete("/:id", roleMiddleware(["ADMIN", "BOD"]), accountController.delete);
 
 export default router;
