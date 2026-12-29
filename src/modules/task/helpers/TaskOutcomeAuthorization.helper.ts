@@ -38,7 +38,14 @@ export function canDecideTaskOutcome(task: TaskOutcomeAuthorizationInput, actorU
         task.helperId || task.helper?.id
     ].filter(Boolean) as string[];
 
-    if (performerIds.some(id => idsMatch(id, actorUserId))) return false;
+    const isProjectAccount = Boolean(
+        task.project?.team?.members?.some(member =>
+            idsMatch(member.user?.id, actorUserId) &&
+            memberHasRole(member as any, MemberRole.ACCOUNT)
+        )
+    );
+
+    if (performerIds.some(id => idsMatch(id, actorUserId)) && !isProjectAccount) return false;
 
     const isSelfAssigned = Boolean(
         assignerId && performerIds.some(id => idsMatch(id, assignerId))
