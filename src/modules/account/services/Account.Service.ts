@@ -1,11 +1,17 @@
 import { AppDataSource } from "../../../data-source";
-import { Accounts } from "../entities/Account.entity";
+import { Accounts, UserRole } from "../entities/Account.entity";
 import { Users } from "../../user/entities/User.entity";
 import { RefreshSessions } from "../../auth/entities/RefreshSession.entity";
 import { encrypt } from "../../../shared/helpers/helpers";
 import { validatePasswordStrength } from "../../../shared/helpers/PasswordPolicy.helper";
+import { DeviceKeyService } from "../../../shared/services/DeviceKey.service";
+import { disconnectUserSockets } from "../../../socket";
 import { IsNull } from "typeorm";
 import { assertAccountIdentifiersAvailable } from "./AccountIdentifier";
+
+type AccountActor = { id?: string; userId?: string; role?: string };
+
+const forbiddenError = (message: string) => Object.assign(new Error(message), { statusCode: 403 });
 
 export class AccountService {
     private accountRepository = AppDataSource.getRepository(Accounts);
@@ -32,7 +38,7 @@ export class AccountService {
         return account;
     }
 
-    async updateAccount(id: string, data: any) {
+    async updateAccount(id: string, data: any, actor?: AccountActor) {
         const account = await this.accountRepository.findOne({
             where: { id },
             relations: ["user"]
@@ -43,6 +49,23 @@ export class AccountService {
         }
 
         const { username, email, role, fullName, phoneNumber, birthday, isActive } = data;
+        const isSelf = Boolean(actor && (actor.id === account.id || (actor.userId && actor.userId === account.userId)));
+
+        if (account.role === UserRole.ADMIN && actor?.role !== UserRole.ADMIN) {
+            throw forbiddenError("Chỉ ADMIN mới có quyền chỉnh sửa tài khoản ADMIN");
+        }
+        if (role !== undefined && role !== account.role) {
+            if (actor?.role !== UserRole.ADMIN) {
+                throw forbiddenError("Chỉ ADMIN mới có quyền thay đổi vai trò tài khoản");
+            }
+            if (isSelf) {
+                throw forbiddenError("Không thể tự thay đổi vai trò của chính mình");
+            }
+        }
+        if (isActive === false && isSelf) {
+            throw forbiddenError("Không thể tự vô hiệu hóa tài khoản của chính mình");
+        }
+
         const identifiers = {
             id: account.id,
             username: username === account.username ? undefined : username,
@@ -65,16 +88,36 @@ export class AccountService {
                 await transactionalEntityManager.save(account.user);
             }
             await transactionalEntityManager.save(account);
+            if (isActive === false) {
+                await transactionalEntityManager.getRepository(RefreshSessions).update(
+                    { accountId: account.id, revokedAt: IsNull() },
+                    { revokedAt: new Date() }
+                );
+            }
         });
+
+        if (isActive === false) {
+            const targetUserId = account.user?.id || account.userId;
+            await DeviceKeyService.revokeAllForUser(targetUserId);
+            disconnectUserSockets(targetUserId);
+        }
 
         return "Cập nhật tài khoản thành công";
     }
 
-    async softDeleteAccount(id: string) {
+    async softDeleteAccount(id: string, actor?: AccountActor) {
         const account = await this.accountRepository.findOne({ where: { id } });
 
         if (!account) {
             throw new Error("Không tìm thấy tài khoản");
+        }
+
+        const isSelf = Boolean(actor && (actor.id === account.id || (actor.userId && actor.userId === account.userId)));
+        if (isSelf) {
+            throw forbiddenError("Không thể tự vô hiệu hóa tài khoản của chính mình");
+        }
+        if (account.role === UserRole.ADMIN && actor?.role !== UserRole.ADMIN) {
+            throw forbiddenError("Chỉ ADMIN mới có quyền vô hiệu hóa tài khoản ADMIN");
         }
 
         account.isActive = false;
@@ -85,15 +128,21 @@ export class AccountService {
             { accountId: id, revokedAt: IsNull() },
             { revokedAt: new Date() }
         );
+        await DeviceKeyService.revokeAllForUser(account.userId);
+        disconnectUserSockets(account.userId);
 
         return account;
     }
 
-    async resetPassword(id: string, newPassword: string) {
+    async resetPassword(id: string, newPassword: string, actor?: AccountActor) {
         const account = await this.accountRepository.findOne({ where: { id } });
 
         if (!account) {
             throw new Error("Không tìm thấy tài khoản");
+        }
+
+        if (account.role === UserRole.ADMIN && actor?.role !== UserRole.ADMIN) {
+            throw forbiddenError("Chỉ ADMIN mới có quyền đặt lại mật khẩu tài khoản ADMIN");
         }
 
         validatePasswordStrength(newPassword);
@@ -106,6 +155,8 @@ export class AccountService {
             { accountId: id, revokedAt: IsNull() },
             { revokedAt: new Date() }
         );
+        await DeviceKeyService.revokeAllForUser(account.userId);
+        disconnectUserSockets(account.userId);
         
         return account;
     }

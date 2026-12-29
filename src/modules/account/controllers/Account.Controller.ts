@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { AccountService } from "../services/Account.Service";
+import { AuthRequest } from "../../../shared/middlewares/Auth.Middleware";
 
 export class AccountController {
     private accountService = new AccountService();
@@ -22,37 +23,37 @@ export class AccountController {
         }
     }
 
-    update = async (req: Request, res: Response) => {
+    update = async (req: AuthRequest, res: Response) => {
         try {
-            const result = await this.accountService.updateAccount(req.params.id as string, req.body);
+            const result = await this.accountService.updateAccount(req.params.id as string, req.body, req.user);
             res.status(200).json({
                 message: "Cập nhật tài khoản thành công",
                 account: result
             });
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
-    delete = async (req: Request, res: Response) => {
+    delete = async (req: AuthRequest, res: Response) => {
         try {
-            await this.accountService.softDeleteAccount(req.params.id as string);
+            await this.accountService.softDeleteAccount(req.params.id as string, req.user);
             res.status(200).json({ message: "Xóa (vô hiệu hóa) tài khoản thành công" });
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
-    resetPassword = async (req: Request, res: Response) => {
+    resetPassword = async (req: AuthRequest, res: Response) => {
         try {
             const { newPassword } = req.body;
             if (!newPassword) {
                 return res.status(400).json({ message: "Vui lòng cung cấp mật khẩu mới" });
             }
-            await this.accountService.resetPassword(req.params.id as string, newPassword);
+            await this.accountService.resetPassword(req.params.id as string, newPassword, req.user);
             res.status(200).json({ message: "Đặt lại mật khẩu thành công" });
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 }

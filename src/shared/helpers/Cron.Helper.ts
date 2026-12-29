@@ -21,7 +21,7 @@ export class CronHelper {
          * Task Status Expiry Job
          * Runs every 30 minutes to check for tasks that have passed their deadline.
          */
-        cron.schedule('* */6 * * *', async () => {
+        cron.schedule('*/30 * * * *', async () => {
             console.log('[Cron] Checking for overdue tasks at', new Date().toLocaleString());
             try {
                 const taskRepository = AppDataSource.getRepository(Tasks);

@@ -16,7 +16,7 @@ import { NotificationService } from "../../notification/services/Notification.Se
 import { MemberRole, memberHasRole } from "../entities/TeamMember.entity";
 
 import { SecurityService } from "../../../shared/services/Security.Service";
-import { Accounts } from "../../account/entities/Account.entity";
+import { Accounts, isManagementRole, UserRole } from "../../account/entities/Account.entity";
 import { projectEmitter, PROJECT_EVENTS } from "../events/ProjectEmitter";
 import { opportunityEmitter, OPPORTUNITY_EVENTS } from "../../opportunity/events/OpportunityEmitter";
 // Google Sheet integration is temporarily disabled.
@@ -177,6 +177,15 @@ export class ProjectLifecycleService extends ProjectBaseService {
             throw this.httpError("Không tìm thấy dự án", 404);
         }
 
+        const actorUserId = actor?.userId || actor?.id;
+        const isProjectMember =
+            Boolean(actorUserId) &&
+            (project.team?.teamLead?.id === actorUserId ||
+                project.team?.members?.some((m: any) => m.user?.id === actorUserId));
+        if (!isManagementRole(actor?.role) && actor?.role !== UserRole.ADMIN_SALE && !isProjectMember) {
+            throw this.httpError("Bạn không có quyền cập nhật tài liệu làm việc của dự án này", 403);
+        }
+
         await this.assertProjectNotOnHold([project.id]);
 
         if ([ProjectStatus.COMPLETED, ProjectStatus.CANCELLED].includes(project.status)) {
@@ -203,16 +212,22 @@ export class ProjectLifecycleService extends ProjectBaseService {
         }
 
         const normalizedFiles = Array.isArray(workingFiles)
-            ? workingFiles.map(file => ({
-                id: file.id || `wf_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
-                name: (file.name || "").trim() || "Tài liệu",
-                url: (file.url || "").trim(),
-                type: (file.type === "FILE" ? "FILE" : "LINK") as "LINK" | "FILE",
-                size: typeof file.size === "number" ? file.size : undefined,
-                createdAt: file.createdAt || new Date().toISOString(),
-                createdById: file.createdById || actor?.userId || actor?.id,
-                createdByName: file.createdByName || creatorName || undefined
-            })).filter(file => Boolean(file.url))
+            ? workingFiles.map(file => {
+                const url = (file.url || "").trim();
+                if (url && !/^https?:\/\//i.test(url)) {
+                    throw this.httpError("Đường dẫn tài liệu không hợp lệ, chỉ chấp nhận http:// hoặc https://", 400);
+                }
+                return {
+                    id: file.id || `wf_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`,
+                    name: (file.name || "").trim() || "Tài liệu",
+                    url,
+                    type: (file.type === "FILE" ? "FILE" : "LINK") as "LINK" | "FILE",
+                    size: typeof file.size === "number" ? file.size : undefined,
+                    createdAt: file.createdAt || new Date().toISOString(),
+                    createdById: file.createdById || actor?.userId || actor?.id,
+                    createdByName: file.createdByName || creatorName || undefined
+                };
+            }).filter(file => Boolean(file.url))
             : [];
 
         project.workingFiles = normalizedFiles;

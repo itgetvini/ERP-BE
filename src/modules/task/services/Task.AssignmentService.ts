@@ -16,7 +16,7 @@ import { SecurityService } from "../../../shared/services/Security.Service";
 import { ContractServices, ContractServiceStatus } from "../../contract/entities/ContractService.entity";
 import { Violations } from "../entities/Violation.entity";
 import { taskEmitter, TASK_EVENTS } from "../events/TaskEmitter";
-import { isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
+import { isManagementRole, isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
 import { PaymentRequestService } from "../../payment-request/services/PaymentRequest.Service";
 
 import { TaskBaseService } from "./Task.BaseService";
@@ -223,6 +223,12 @@ export class TaskAssignmentService extends TaskBaseService {
         currentUser?: { id: string, userId?: string; role?: string }
     ) {
         const task = await this.getOne(id, currentUser);
+        const canEditTask =
+            isManagementRole(currentUser?.role) ||
+            this.isProjectOperatorFromTeam(task.project?.team, currentUser);
+        if (!canEditTask) {
+            throw this.httpError("Bạn không có quyền chỉnh sửa công việc này", 403);
+        }
         this.assertTaskNotLocked(task);
         await assertSubtaskPlanApproved(this.taskRepository, task, "cập nhật subtask");
 

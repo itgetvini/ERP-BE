@@ -6,11 +6,14 @@ import multer from "multer";
 const router = Router();
 const taskController = new TaskController();
 
-const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|php|js|mjs|cjs|vbs|msi|bin|scr|jar|apk|com|pif|reg|dll|sys|html|htm)$/i;
+const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|php|js|mjs|cjs|vbs|msi|bin|scr|jar|apk|com|pif|reg|dll|sys|html|htm|svg|xhtml|xml)$/i;
 
 const storage = multer.diskStorage({
     destination: (req, file, cb) => cb(null, require("os").tmpdir()),
-    filename: (req, file, cb) => cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}-${file.originalname}`)
+    filename: (req, file, cb) => {
+        const ext = (String(file.originalname || "").split(".").pop() || "bin").replace(/[^A-Za-z0-9]/g, "").slice(0, 12);
+        cb(null, `task-${Date.now()}-${Math.round(Math.random() * 1e9)}.${ext || "bin"}`);
+    }
 });
 const upload = multer({
     storage: storage,
@@ -19,7 +22,7 @@ const upload = multer({
         files: 1
     },
     fileFilter: (_req, file, cb) => {
-        if (DANGEROUS_EXTENSIONS.test(file.originalname)) {
+        if (DANGEROUS_EXTENSIONS.test(file.originalname || "") || file.mimetype === "image/svg+xml") {
             return cb(new Error("Định dạng tệp thực thi hoặc mã độc bị cấm tải lên"));
         }
         cb(null, true);

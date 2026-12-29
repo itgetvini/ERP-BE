@@ -151,6 +151,12 @@ export class ProjectProductDescriptionService {
     }
 
     private async extractRawFileText(fileUrl: string): Promise<{ text: string | null; hasComplexLayout: boolean; warnings: string[]; method: string | null; visionPages: number[] }> {
+        const { validateSafeUrl } = await import("../../../shared/helpers/SsrfProtection.helper");
+        try {
+            await validateSafeUrl(fileUrl);
+        } catch (err: any) {
+            throw this.httpError(err?.message || "Đường dẫn file không an toàn", 400);
+        }
         const aiServiceUrl = assertAiServiceUrl();
         const formData = new URLSearchParams();
         formData.append("url", fileUrl);

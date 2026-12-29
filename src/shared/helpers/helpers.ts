@@ -21,19 +21,22 @@ export class encrypt {
         return bcrypt.compareSync(password, hashPassword);
     }
 
-    static generateAccessToken(payload: { id: string; role: string }, expiresIn: SignOptions["expiresIn"] = "4h") {
-        return jwt.sign({ ...payload, type: "access" }, ACCESS_TOKEN_SECRET, { expiresIn });
+    static generateAccessToken(
+        payload: { id: string; role: string; clientType?: "mobile" | "web" },
+        expiresIn: SignOptions["expiresIn"] = "4h"
+    ) {
+        return jwt.sign({ ...payload, type: "access" }, ACCESS_TOKEN_SECRET, { expiresIn, algorithm: "HS256" });
     }
 
     static generateRefreshToken(
-        payload: { id: string; sessionId: string },
+        payload: { id: string; sessionId: string; jti?: string },
         expiresIn: SignOptions["expiresIn"] = "1d"
     ) {
-        return jwt.sign({ ...payload, type: "refresh" }, REFRESH_TOKEN_SECRET, { expiresIn });
+        return jwt.sign({ ...payload, type: "refresh" }, REFRESH_TOKEN_SECRET, { expiresIn, algorithm: "HS256" });
     }
 
     static verifyRefreshToken(token: string, ignoreExpiration = false): RefreshTokenPayload {
-        return jwt.verify(token, REFRESH_TOKEN_SECRET, { ignoreExpiration }) as RefreshTokenPayload;
+        return jwt.verify(token, REFRESH_TOKEN_SECRET, { ignoreExpiration, algorithms: ["HS256"] }) as RefreshTokenPayload;
     }
 
     static hashToken(token: string) {

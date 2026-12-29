@@ -7,6 +7,7 @@ export interface AuthRequest extends Request {
         userId?: string;  // User ID (from Users entity)
         role: string;
         username?: string;
+        clientType?: "mobile" | "web";
     };
 }
 
@@ -20,6 +21,22 @@ export const authMiddleware = (req: any, res: Response, next: NextFunction) => {
             return res.status(401).json({ message: "Không có quyền truy cập. Vui lòng đăng nhập." });
         }
         req.user = user;
+
+        const isSseStream = req.method === "GET" && String(req.originalUrl || "").split("?")[0] === "/api/notifications/stream";
+        const isIntegrityBypassed = process.env.BYPASS_CLIENT_INTEGRITY === "true";
+
+        // Chặn non-browser client dùng token cấp cho Mobile nhưng giả mạo header Origin để vượt HMAC
+        if (
+            user.clientType === "mobile" &&
+            !isSseStream &&
+            !isIntegrityBypassed &&
+            req.clientIntegrity?.type !== "mobile"
+        ) {
+            return res.status(401).json({
+                code: "MOBILE_SIGNATURE_REQUIRED",
+                message: "Phiên đăng nhập di động yêu cầu chữ ký toàn vẹn thiết bị hợp lệ."
+            });
+        }
 
         // Đối chiếu tính toàn vẹn: Khóa phiên ký số trên thiết bị di động phải khớp với danh tính tài khoản trong JWT
         if (req.clientIntegrity?.type === "mobile" && req.clientIntegrity.userId) {

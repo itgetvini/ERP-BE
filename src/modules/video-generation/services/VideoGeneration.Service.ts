@@ -9,6 +9,7 @@ import { ByteplusService } from "../../byteplus/services/Byteplus.Service";
 import { CreateVideoDto } from "../dto/CreateVideo.dto";
 import { Tasks } from "../../task/entities/Task.entity";
 import { Opportunities } from "../../opportunity/entities/Opportunity.entity";
+import { isManagementRole } from "../../account/entities/Account.entity";
 import { GenerationBudgetService } from "./GenerationBudget.Service";
 
 export class VideoGenerationService {
@@ -330,12 +331,15 @@ export class VideoGenerationService {
         }
     }
 
-    async getStatus(id: number) {
+    async getStatus(id: number, actor?: { id?: string; role?: string }) {
         const videoGen = await this.videoGenRepository.findOne({
             where: { id },
             relations: ["outputAsset", "imageBeginAsset", "imageEndAsset"],
         });
         if (!videoGen) throw new Error("Không tìm thấy video generation");
+        if (actor && !isManagementRole(actor.role) && videoGen.userId !== actor.id) {
+            throw Object.assign(new Error("Bạn không có quyền xem trạng thái video này"), { statusCode: 403 });
+        }
 
         return {
             id: videoGen.id,

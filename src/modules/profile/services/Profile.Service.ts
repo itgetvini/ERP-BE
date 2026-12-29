@@ -4,6 +4,8 @@ import { Users } from "../../user/entities/User.entity";
 import { RefreshSessions } from "../../auth/entities/RefreshSession.entity";
 import { encrypt } from "../../../shared/helpers/helpers";
 import { validatePasswordStrength } from "../../../shared/helpers/PasswordPolicy.helper";
+import { DeviceKeyService } from "../../../shared/services/DeviceKey.service";
+import { disconnectUserSockets } from "../../../socket";
 import { IsNull } from "typeorm";
 
 export class ProfileService {
@@ -39,10 +41,12 @@ export class ProfileService {
     }
 
     async updateProfile(accountId: string, data: any) {
-        const account = await this.accountRepository.findOne({
-            where: { id: accountId },
-            relations: ["user"]
-        });
+        const account = await this.accountRepository
+            .createQueryBuilder("account")
+            .leftJoinAndSelect("account.user", "user")
+            .addSelect("account.password")
+            .where("account.id = :id", { id: accountId })
+            .getOne();
 
         if (!account) throw new Error("Không tìm thấy tài khoản");
 
@@ -66,6 +70,9 @@ export class ProfileService {
                 { accountId: account.id, revokedAt: IsNull() },
                 { revokedAt: new Date() }
             );
+            const targetUserId = account.user?.id || account.userId;
+            await DeviceKeyService.revokeAllForUser(targetUserId);
+            disconnectUserSockets(targetUserId);
         }
 
         // 2. Tuân thủ Rule 29: Khóa quyền tự đổi email qua Profile, chỉ ADMIN mới có quyền đổi email

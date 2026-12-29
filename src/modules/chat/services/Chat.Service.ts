@@ -16,7 +16,7 @@ export class ChatService {
                 accessToken: token, // Pass token to n8n
                 sessionId: sessionId, // Pass session ID to n8n
                 timestamp: new Date().toISOString()
-            });
+            }, { timeout: 30000 });
 
             return response.data;
         } catch (error: any) {

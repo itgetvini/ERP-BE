@@ -1,5 +1,6 @@
 import { EventEmitter } from "events";
 import { Response } from "express";
+import { MANAGEMENT_ROLES, PROJECT_MANAGEMENT_ROLES, SALES_ROLES } from "../../account/entities/Account.entity";
 
 /**
  * NotificationEmitter - Singleton EventEmitter for real-time notifications.
@@ -35,8 +36,30 @@ type ModuleEvent = {
     payload: any;
 };
 
+type SseClient = {
+    res: Response;
+    role?: string;
+};
+
+const CRM_ROLES = new Set<string>([...MANAGEMENT_ROLES, ...SALES_ROLES]);
+const CONTRACT_ROLES = new Set<string>([...MANAGEMENT_ROLES, ...SALES_ROLES, ...PROJECT_MANAGEMENT_ROLES]);
+
+const canReceiveModuleEvent = (eventName: string, role?: string): boolean => {
+    if (
+        eventName.startsWith("opportunity_") ||
+        eventName.startsWith("quotation_") ||
+        eventName.startsWith("customer_")
+    ) {
+        return !!role && CRM_ROLES.has(role);
+    }
+    if (eventName.startsWith("contract_") || eventName.startsWith("contract_addendum_")) {
+        return !!role && CONTRACT_ROLES.has(role);
+    }
+    return true;
+};
+
 class NotificationManager {
-    private connections = new Map<string, Map<string, Response[]>>();
+    private connections = new Map<string, Map<string, SseClient[]>>();
 
     constructor() {
         // REGISTER SINGLETON LISTENER for Persistent Notifications
@@ -60,15 +83,17 @@ class NotificationManager {
             } else {
                 const connectionCount = this.getChannelConnectionCount(channel);
                 console.log(`[SSE] Broadcast for event ${data.event} to ${connectionCount} active connections`);
-                this.broadcastToChannel(channel, wrappedPayload);
+                this.broadcastToChannel(channel, wrappedPayload, undefined, (client) =>
+                    canReceiveModuleEvent(data.event, client.role)
+                );
             }
         });
     }
 
-    addConnection(channelId: string, userId: string, res: Response) {
-        const channelConnections = this.connections.get(channelId) || new Map<string, Response[]>();
+    addConnection(channelId: string, userId: string, res: Response, role?: string) {
+        const channelConnections = this.connections.get(channelId) || new Map<string, SseClient[]>();
         const userConnections = channelConnections.get(userId) || [];
-        userConnections.push(res);
+        userConnections.push({ res, role });
         channelConnections.set(userId, userConnections);
         this.connections.set(channelId, channelConnections);
     }
@@ -78,7 +103,7 @@ class NotificationManager {
         if (!channelConnections) return;
 
         let userConnections = channelConnections.get(userId) || [];
-        userConnections = userConnections.filter(c => c !== res);
+        userConnections = userConnections.filter(c => c.res !== res);
 
         if (userConnections.length === 0) {
             channelConnections.delete(userId);
@@ -98,12 +123,20 @@ class NotificationManager {
         }
     }
 
-    broadcastToChannel(channelId: string, payload: any, sseEvent?: string) {
+    broadcastToChannel(
+        channelId: string,
+        payload: any,
+        sseEvent?: string,
+        predicate?: (client: SseClient) => boolean
+    ) {
         const channelConnections = this.connections.get(channelId);
         if (!channelConnections) return;
 
         for (const userConnections of channelConnections.values()) {
-            this.writeToConnections(userConnections, payload, sseEvent);
+            const targets = predicate ? userConnections.filter(predicate) : userConnections;
+            if (targets.length > 0) {
+                this.writeToConnections(targets, payload, sseEvent);
+            }
         }
     }
 
@@ -117,9 +150,9 @@ class NotificationManager {
         return total;
     }
 
-    private writeToConnections(userConnections: Response[], payload: any, sseEvent?: string) {
+    private writeToConnections(userConnections: SseClient[], payload: any, sseEvent?: string) {
         const data = JSON.stringify(payload);
-        userConnections.forEach(res => {
+        userConnections.forEach(({ res }) => {
             if (sseEvent) {
                 res.write(`event: ${sseEvent}\n`);
             }

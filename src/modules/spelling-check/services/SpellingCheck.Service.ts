@@ -1,38 +1,30 @@
 import axios from "axios";
 import { assertAiServiceUrl, AI_SERVICE_MAX_FETCH_BYTES as MAX_FETCH_BYTES, AI_SERVICE_REQUEST_TIMEOUT_MS as REQUEST_TIMEOUT_MS } from "../../../shared/config/aiService";
-import { validateSafeUrl } from "../../../shared/helpers/SsrfProtection.helper";
+import { safeFetchRemoteBuffer } from "../../../shared/helpers/SsrfProtection.helper";
 
 export async function fetchRemoteFile(fileUrl: string): Promise<Buffer> {
-    // Chặn đứng tấn công SSRF (chặn IP private, loopback, cloud metadata 169.254.169.254)
-    await validateSafeUrl(fileUrl);
-
-    let fileRes;
+    let fetched;
     try {
-        fileRes = await axios.get(fileUrl, {
-            responseType: "arraybuffer",
-            maxContentLength: MAX_FETCH_BYTES,
-            maxRedirects: 5,
-            timeout: REQUEST_TIMEOUT_MS,
-            headers: {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-            },
+        fetched = await safeFetchRemoteBuffer(fileUrl, {
+            maxBytes: MAX_FETCH_BYTES,
+            timeoutMs: REQUEST_TIMEOUT_MS,
+            maxRedirects: 3,
         });
     } catch (e: any) {
-        if (e.message?.includes("SSRF") || e.message?.includes("nội bộ") || e.message?.includes("an toàn")) {
+        if (e.message?.includes("SSRF") || e.message?.includes("nội bộ") || e.message?.includes("an toàn") || e.message?.includes("chuyển hướng")) {
             throw Object.assign(new Error(e.message), { statusCode: 400 });
         }
         throw Object.assign(new Error("Không thể tải file từ link, vui lòng kiểm tra lại đường dẫn hoặc quyền chia sẻ"), { statusCode: 400 });
     }
 
-    const contentType = String(fileRes.headers?.["content-type"] || "");
-    if (contentType.includes("text/html")) {
+    if (fetched.contentType.includes("text/html")) {
         throw Object.assign(
             new Error("Không thể tải file từ link. Với Google Sheets, hãy bật chia sẻ 'Bất kỳ ai có đường liên kết' rồi thử lại"),
             { statusCode: 400 }
         );
     }
 
-    return Buffer.from(fileRes.data);
+    return fetched.buffer;
 }
 
 export class SpellingCheckService {
@@ -77,9 +69,17 @@ export class SpellingCheckService {
         return this.start(buffer, fileName, lang, sheetNames, whitelist, scenarioIds, regions);
     }
 
+    private assertSafeJobId(jobId: string): string {
+        if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) {
+            throw Object.assign(new Error("Mã jobId không hợp lệ"), { statusCode: 400 });
+        }
+        return encodeURIComponent(jobId);
+    }
+
     async getStatus(jobId: string) {
+        const safeId = this.assertSafeJobId(jobId);
         try {
-            const res = await axios.get(`${assertAiServiceUrl()}/check/${jobId}`, { timeout: 10000 });
+            const res = await axios.get(`${assertAiServiceUrl()}/check/${safeId}`, { timeout: 10000 });
             return res.data;
         } catch (e: any) {
             if (e.response?.status === 404) {
@@ -90,7 +90,8 @@ export class SpellingCheckService {
     }
 
     async getPdfStream(jobId: string) {
-        const res = await axios.get(`${assertAiServiceUrl()}/check/${jobId}/pdf`, {
+        const safeId = this.assertSafeJobId(jobId);
+        const res = await axios.get(`${assertAiServiceUrl()}/check/${safeId}/pdf`, {
             responseType: "stream",
             timeout: REQUEST_TIMEOUT_MS,
         });
@@ -98,8 +99,9 @@ export class SpellingCheckService {
     }
 
     async delete(jobId: string) {
+        const safeId = this.assertSafeJobId(jobId);
         try {
-            const res = await axios.delete(`${assertAiServiceUrl()}/check/${jobId}`, { timeout: 10000 });
+            const res = await axios.delete(`${assertAiServiceUrl()}/check/${safeId}`, { timeout: 10000 });
             return res.data;
         } catch (e: any) {
             if (e.response?.status === 404) return { deleted: jobId };

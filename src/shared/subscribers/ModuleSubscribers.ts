@@ -14,8 +14,23 @@ import { notificationEmitter, NOTIFICATION_EVENTS } from "../../modules/notifica
 import { RedisService } from "../services/Redis.Service";
 import { DashboardCacheCoordinator } from "../../modules/dashboard/services/DashboardCache.Coordinator";
 
+const toInvalidationPayload = (data: any) => {
+    if (!data || typeof data !== "object") return {};
+    const out: Record<string, string> = {};
+    if (typeof data.id === "string" || typeof data.id === "number") out.id = String(data.id);
+    if (typeof data.contractId === "string") out.contractId = data.contractId;
+    const projectId = data.projectId ?? data.project?.id;
+    if (typeof projectId === "string") out.projectId = projectId;
+    const teamId = data.teamId ?? data.team?.id;
+    if (typeof teamId === "string") out.teamId = teamId;
+    return out;
+};
+
 const emitModuleEvent = (event: string, payload: any) => {
-    notificationEmitter.emit(NOTIFICATION_EVENTS.MODULE_EVENT, { event, payload });
+    notificationEmitter.emit(NOTIFICATION_EVENTS.MODULE_EVENT, {
+        event,
+        payload: toInvalidationPayload(payload),
+    });
 };
 
 /**

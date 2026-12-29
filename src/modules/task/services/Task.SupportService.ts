@@ -16,13 +16,21 @@ import { SecurityService } from "../../../shared/services/Security.Service";
 import { ContractServices, ContractServiceStatus } from "../../contract/entities/ContractService.entity";
 import { Violations } from "../entities/Violation.entity";
 import { taskEmitter, TASK_EVENTS } from "../events/TaskEmitter";
-import { isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
+import { isManagementRole, isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
 
 import { TaskBaseService } from "./Task.BaseService";
 
 export class TaskSupportService extends TaskBaseService {
-    async requestSupport(id: string, note: string) {
-        const task = await this.getOne(id);
+    async requestSupport(id: string, note: string, currentUser?: { id?: string; userId?: string; role?: string }) {
+        const task = await this.getOne(id, currentUser);
+        const currentId = await this.resolveActorUserId(currentUser);
+        const canRequestSupport =
+            (Boolean(currentId) && [task.assigneeId, task.helperId].includes(currentId as string)) ||
+            isManagementRole(currentUser?.role) ||
+            this.isProjectOperatorFromTeam(task.project?.team, currentUser);
+        if (!canRequestSupport) {
+            throw this.httpError("Chỉ người thực hiện hoặc quản lý dự án mới có quyền yêu cầu hỗ trợ", 403);
+        }
         this.assertTaskProjectNotOnHold(task);
         const supportableStatuses = [TaskStatus.DOING, TaskStatus.REWORKING, TaskStatus.OVERDUE];
         if (!supportableStatuses.includes(task.status)) {

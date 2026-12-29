@@ -27,7 +27,7 @@ streamNotifications = async (req: AuthRequest, res: Response) => {
         }, 30000);
 
         // Register connection with Singleton Manager
-        notificationManager.addConnection(GLOBAL_NOTIFICATION_CHANNEL, userId, res);
+        notificationManager.addConnection(GLOBAL_NOTIFICATION_CHANNEL, userId, res, req.user?.role);
 
         // Cleanup on connection close
         req.on("close", () => {

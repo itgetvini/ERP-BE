@@ -7,8 +7,8 @@ const controller = new OpportunityServiceController();
 
 const opportunityManageRoles = roleMiddleware(["ADMIN", "BOD", "BD", "ADMIN_SALE"]);
 
-router.get("/opportunity/:opportunityId", controller.getAllByOpportunity);
-router.get("/:id", controller.getOne);
+router.get("/opportunity/:opportunityId", opportunityManageRoles, controller.getAllByOpportunity);
+router.get("/:id", opportunityManageRoles, controller.getOne);
 router.post("/", opportunityManageRoles, controller.create);
 router.patch("/:id", opportunityManageRoles, controller.update);
 router.delete("/:id", opportunityManageRoles, controller.delete);

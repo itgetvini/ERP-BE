@@ -57,6 +57,11 @@ export class VideoGenerationController {
                 }
             }
 
+            const rawCost = body.cost !== undefined && body.cost !== "" ? Number(body.cost) : 0;
+            if (!Number.isFinite(rawCost) || rawCost < 0) {
+                return res.status(400).json({ message: "Chi phí (cost) không hợp lệ" });
+            }
+
             const dto: CreateVideoDto = {
                 projectId: body.projectId,
                 opportunityId: body.opportunityId,
@@ -69,7 +74,7 @@ export class VideoGenerationController {
                 mode: body.mode || "pro",
                 sound: body.sound || "off",
                 ratio: body.ratio,
-                cost: body.cost ? Math.round(Number(body.cost)) : 0,
+                cost: Math.round(rawCost),
                 multiShot,
                 shotType,
                 multiPrompt,
@@ -88,10 +93,10 @@ export class VideoGenerationController {
 
     getStatus = async (req: any, res: Response) => {
         try {
-            const result = await this.videoGenerationService.getStatus(Number(req.params.id));
+            const result = await this.videoGenerationService.getStatus(Number(req.params.id), req.user);
             res.status(200).json(result);
         } catch (error: any) {
-            res.status(404).json({ message: error.message });
+            res.status(error.statusCode || 404).json({ message: error.message });
         }
     };
 

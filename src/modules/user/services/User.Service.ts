@@ -3,6 +3,9 @@ import { Accounts, UserRole } from "../../account/entities/Account.entity";
 import { RefreshSessions } from "../../auth/entities/RefreshSession.entity";
 import { IsNull } from "typeorm";
 import { encrypt, CryptoHelper } from "../../../shared/helpers/helpers";
+import { validatePasswordStrength } from "../../../shared/helpers/PasswordPolicy.helper";
+import { DeviceKeyService } from "../../../shared/services/DeviceKey.service";
+import { disconnectUserSockets } from "../../../socket";
 import { validateUserData } from "../validations/User.Validation";
 import { AppDataSource } from "../../../data-source";
 import { RedisService } from "../../../shared/services/Redis.Service";
@@ -164,7 +167,8 @@ export class UserService {
         validateUserData(data);
         const { username, password, email, fullName, phoneNumber, birthday, role, userId, isLocked } = data;
 
-        const hashedPassword = await encrypt.encryptPassword(password || "123456");
+        validatePasswordStrength(password);
+        const hashedPassword = await encrypt.encryptPassword(password);
 
         const account = new Accounts();
         account.username = username;
@@ -248,6 +252,11 @@ export class UserService {
             }
             return manager.save(user);
         });
+
+        if (isActive === false || isLocked === true) {
+            await DeviceKeyService.revokeAllForUser(id);
+            disconnectUserSockets(id);
+        }
 
         // Xóa cache danh sách và cache chi tiết của user vừa update
         await RedisService.deleteCache(this.getCacheKey('users:all*'));

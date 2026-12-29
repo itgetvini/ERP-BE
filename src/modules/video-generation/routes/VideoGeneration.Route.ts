@@ -7,7 +7,7 @@ import { sensitiveLimiter } from "../../../shared/middlewares/RateLimit.Middlewa
 
 const router = Router();
 
-const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|php|js|mjs|cjs|vbs|msi|bin|scr|jar|apk|com|pif|reg|dll|sys|html|htm)$/i;
+const DANGEROUS_EXTENSIONS = /\.(exe|bat|cmd|sh|php|js|mjs|cjs|vbs|msi|bin|scr|jar|apk|com|pif|reg|dll|sys|html|htm|svg|xhtml|xml)$/i;
 
 const upload = multer({
     storage: multer.memoryStorage(),
@@ -16,7 +16,7 @@ const upload = multer({
         files: 2
     },
     fileFilter: (_req, file, cb) => {
-        if (DANGEROUS_EXTENSIONS.test(file.originalname || "")) {
+        if (DANGEROUS_EXTENSIONS.test(file.originalname || "") || file.mimetype === "image/svg+xml") {
             return cb(new Error("Định dạng tệp thực thi hoặc mã độc bị cấm tải lên"));
         }
         cb(null, true);

@@ -18,6 +18,7 @@ import { Tasks } from "../entities/Task.entity";
 import { Users } from "../../user/entities/User.entity";
 import { MemberRole, memberHasRole } from "../../project/entities/TeamMember.entity";
 import { SheetPreviewService, PreviewWindowRequest } from "../../../shared/services/SheetPreview.Service";
+import { safeFetchRemoteBuffer } from "../../../shared/helpers/SsrfProtection.helper";
 import {
     ScanRegion,
     ScanScope,
@@ -30,8 +31,8 @@ import {
     upsertRegions
 } from "../helpers/ScanScope.helper";
 
-const MAX_FETCH_BYTES = 500 * 1024 * 1024;
-const REQUEST_TIMEOUT_MS = 5 * 60 * 1000;
+const MAX_FETCH_BYTES = 30 * 1024 * 1024;
+const REQUEST_TIMEOUT_MS = 30 * 1000;
 const SHEET_EXTENSIONS = ["xlsx", "xlsm"];
 
 type Actor = { id?: string; userId?: string; role?: string };
@@ -80,17 +81,13 @@ function getExt(name: string) {
 }
 
 async function fetchRemoteFile(fileUrl: string): Promise<Buffer> {
-    const res = await axios.get(fileUrl, {
-        responseType: "arraybuffer",
-        maxContentLength: MAX_FETCH_BYTES,
-        maxRedirects: 5,
-        timeout: REQUEST_TIMEOUT_MS,
-        headers: {
-            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
-        },
+    const { buffer, contentType } = await safeFetchRemoteBuffer(fileUrl, {
+        maxBytes: MAX_FETCH_BYTES,
+        timeoutMs: REQUEST_TIMEOUT_MS,
+        maxRedirects: 3,
     });
-    console.log(`[RESULT_CHECK_DEBUG] fetchRemoteFile(scan) url=${fileUrl} content-type=${res.headers?.["content-type"]} bytes=${res.data?.length} at=${new Date().toISOString()}`);
-    return Buffer.from(res.data);
+    console.log(`[RESULT_CHECK_DEBUG] fetchRemoteFile(scan) url=${fileUrl} content-type=${contentType} bytes=${buffer.length} at=${new Date().toISOString()}`);
+    return buffer;
 }
 
 export class TaskResultCheckService extends TaskBaseService {

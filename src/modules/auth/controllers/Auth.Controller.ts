@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { AuthService, SESSION_EXPIRED_CODE } from "../services/Auth.Service";
 import { DeviceKeyService } from "../../../shared/services/DeviceKey.service";
+import { disconnectUserSockets } from "../../../socket";
 
 export class AuthController {
     private authService = new AuthService();
@@ -46,7 +47,8 @@ export class AuthController {
 
     login = async (req: Request, res: Response) => {
         try {
-            const result = await this.authService.login(req.body);
+            const clientType = req.header("X-App-Platform") ? "mobile" : "web";
+            const result = await this.authService.login(req.body, clientType);
 
             this.setAuthCookies(res, result, req);
 
@@ -74,14 +76,18 @@ export class AuthController {
         if (keyId) {
             await DeviceKeyService.revoke(keyId);
         }
-        await this.authService.logout(req.cookies?.refreshToken);
+        const userId = await this.authService.logout(req.cookies?.refreshToken);
+        if (userId) {
+            disconnectUserSockets(userId);
+        }
         this.clearAuthCookies(res, req);
         res.status(200).json({ message: "Đăng xuất thành công" });
     }
 
     refresh = async (req: Request, res: Response) => {
         try {
-            const result = await this.authService.refresh(req.cookies?.refreshToken);
+            const clientType = req.header("X-App-Platform") ? "mobile" : "web";
+            const result = await this.authService.refresh(req.cookies?.refreshToken, clientType);
             this.setAuthCookies(res, result, req);
 
             let signingKey: { keyId: string; secret: string } | undefined;

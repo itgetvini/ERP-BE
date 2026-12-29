@@ -93,8 +93,8 @@ export class TaskService {
         return this.resultService.customerDoesNotPurchase(id, currentUser);
     }
 
-    requestSupport(id: string, note: string) {
-        return this.supportService.requestSupport(id, note);
+    requestSupport(id: string, note: string, currentUser?: { id?: string; userId?: string; role?: string }) {
+        return this.supportService.requestSupport(id, note, currentUser);
     }
 
     /*

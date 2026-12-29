@@ -19,7 +19,8 @@ const opts = {
         cookieExtractor,
         ExtractJwt.fromAuthHeaderAsBearerToken()
     ]),
-    secretOrKey: process.env.JWT_SECRET || ""
+    secretOrKey: process.env.JWT_SECRET || "",
+    algorithms: ["HS256" as const],
 };
 
 passport.use(
@@ -40,7 +41,8 @@ passport.use(
                     id: account.id,
                     userId: account.user?.id || account.userId,
                     role: account.role,
-                    username: account.username
+                    username: account.username,
+                    clientType: jwt_payload.clientType,
                 });
             } else {
                 return done(null, false);

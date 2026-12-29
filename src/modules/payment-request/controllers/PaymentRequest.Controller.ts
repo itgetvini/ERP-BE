@@ -72,39 +72,46 @@ export class PaymentRequestController {
         }
     }
 
-    getServiceBudget = async (req: Request, res: Response) => {
+    getServiceBudget = async (req: AuthRequest, res: Response) => {
         try {
             const { projectId, taskId, excludeRequestId } = req.query;
             if (!projectId || !taskId) {
                 return res.status(400).json({ message: "Vui lòng truyền projectId và taskId" });
             }
+            const viewerId = req.user?.userId || req.user?.id;
+            const viewer = viewerId ? { userId: viewerId, role: req.user?.role as string } : undefined;
             const result = await this.service.getServiceBudgetInfo(
                 projectId as string,
                 taskId as string,
-                excludeRequestId ? (excludeRequestId as string) : undefined
+                excludeRequestId ? (excludeRequestId as string) : undefined,
+                viewer
             );
             res.status(200).json(result);
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
-    getProjectBudgetSummary = async (req: Request, res: Response) => {
+    getProjectBudgetSummary = async (req: AuthRequest, res: Response) => {
         try {
             const projectId = req.params.projectId as string;
-            const result = await this.service.getProjectBudgetSummary(projectId);
+            const viewerId = req.user?.userId || req.user?.id;
+            const viewer = viewerId ? { userId: viewerId, role: req.user?.role as string } : undefined;
+            const result = await this.service.getProjectBudgetSummary(projectId, viewer);
             res.status(200).json(result);
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
-    getTaskSpent = async (req: Request, res: Response) => {
+    getTaskSpent = async (req: AuthRequest, res: Response) => {
         try {
-            const result = await this.service.getTaskSpent(req.params.taskId as string);
+            const viewerId = req.user?.userId || req.user?.id;
+            const viewer = viewerId ? { userId: viewerId, role: req.user?.role as string } : undefined;
+            const result = await this.service.getTaskSpent(req.params.taskId as string, viewer);
             res.status(200).json(result);
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
@@ -292,21 +299,25 @@ export class PaymentRequestController {
 
     getDocPreview = async (req: AuthRequest, res: Response) => {
         try {
-            const result = await this.service.getDocPreviewData(req.params.id as string);
+            const viewerId = req.user?.userId || req.user?.id;
+            const viewer = viewerId ? { userId: viewerId, role: req.user?.role as string } : undefined;
+            const result = await this.service.getDocPreviewData(req.params.id as string, viewer);
             res.status(200).json(result);
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 
     downloadWord = async (req: AuthRequest, res: Response) => {
         try {
-            const { buffer, fileName } = await this.service.generateWordFile(req.params.id as string, req.query as any);
+            const viewerId = req.user?.userId || req.user?.id;
+            const viewer = viewerId ? { userId: viewerId, role: req.user?.role as string } : undefined;
+            const { buffer, fileName } = await this.service.generateWordFile(req.params.id as string, req.query as any, viewer);
             res.setHeader("Content-Type", "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
             res.setHeader("Content-Disposition", `attachment; filename="${encodeURIComponent(fileName)}"`);
             res.send(buffer);
         } catch (error: any) {
-            res.status(400).json({ message: error.message });
+            res.status(error.statusCode || 400).json({ message: error.message });
         }
     }
 

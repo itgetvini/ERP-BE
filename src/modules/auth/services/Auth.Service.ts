@@ -46,7 +46,7 @@ export class AuthService {
         return { message: "Đăng ký thành công" };
     }
 
-    async login(data: Partial<LoginDto> | null | undefined) {
+    async login(data: Partial<LoginDto> | null | undefined, clientType: "mobile" | "web" = "web") {
         const credentials = Object.assign(new LoginDto(), {
             username: data?.username,
             password: data?.password,
@@ -62,6 +62,20 @@ export class AuthService {
                 { username: identifierMatches(username) },
                 { email: identifierMatches(username) }
             ],
+            select: {
+                id: true,
+                username: true,
+                password: true,
+                email: true,
+                role: true,
+                isActive: true,
+                failedLoginAttempts: true,
+                lockedUntil: true,
+                vinicoin: true,
+                vinicoinTotal: true,
+                vinicoinWithdrawn: true,
+                userId: true,
+            },
             relations: ["user"]
         });
         // Preserve an unambiguous exact match for legacy accounts that differ only in case.
@@ -125,10 +139,11 @@ export class AuthService {
         const sessionId = ulid();
         const accessToken = encrypt.generateAccessToken({
             id: account.id,
-            role: account.role
+            role: account.role,
+            clientType,
         }, ACCESS_TOKEN_TTL_SECONDS);
         const refreshToken = encrypt.generateRefreshToken(
-            { id: account.id, sessionId },
+            { id: account.id, sessionId, jti: ulid() },
             refreshTtlSeconds
         );
 
@@ -154,7 +169,7 @@ export class AuthService {
         };
     }
 
-    async refresh(rawRefreshToken: string | undefined) {
+    async refresh(rawRefreshToken: string | undefined, clientType: "mobile" | "web" = "web") {
         if (!rawRefreshToken) throw new Error(SESSION_EXPIRED_CODE);
 
         let payload;
@@ -205,11 +220,11 @@ export class AuthService {
             if (remainingSeconds <= 0) return null;
 
             const accessToken = encrypt.generateAccessToken(
-                { id: account.id, role: account.role },
+                { id: account.id, role: account.role, clientType },
                 ACCESS_TOKEN_TTL_SECONDS
             );
             const refreshToken = encrypt.generateRefreshToken(
-                { id: account.id, sessionId: session.id },
+                { id: account.id, sessionId: session.id, jti: ulid() },
                 remainingSeconds
             );
             session.tokenHash = encrypt.hashToken(refreshToken);
@@ -228,20 +243,25 @@ export class AuthService {
         return result;
     }
 
-    async logout(rawRefreshToken: string | undefined) {
-        if (!rawRefreshToken) return;
+    async logout(rawRefreshToken: string | undefined): Promise<string | undefined> {
+        if (!rawRefreshToken) return undefined;
 
         try {
             const payload = encrypt.verifyRefreshToken(rawRefreshToken, true);
-            if (payload.type !== "refresh" || !payload.sessionId) return;
-            const session = await this.refreshSessionRepository.findOneBy({ id: payload.sessionId, accountId: payload.id });
+            if (payload.type !== "refresh" || !payload.sessionId) return undefined;
+            const session = await this.refreshSessionRepository.findOne({
+                where: { id: payload.sessionId, accountId: payload.id },
+                relations: ["account"]
+            });
             if (session) {
                 session.revokedAt = new Date();
                 await this.refreshSessionRepository.save(session);
+                return session.account?.userId;
             }
         } catch {
             // Invalid cookies are still cleared by the controller.
         }
+        return undefined;
     }
 
     async getMe(accountId: string) {

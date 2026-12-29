@@ -79,6 +79,17 @@ export interface ApproveSettlementDTO {
     refundProofFiles?: PaymentRequestFile[];
 }
 
+const assertFinitePositiveAmount = (raw: unknown, label = "Số tiền thanh toán"): number => {
+    if (raw === null || raw === undefined || raw === "") {
+        throw new Error(`${label} phải là số hợp lệ lớn hơn 0`);
+    }
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num <= 0) {
+        throw new Error(`${label} phải là số hợp lệ lớn hơn 0`);
+    }
+    return Math.round(num);
+};
+
 // Vai trò được xem toàn bộ yêu cầu thanh toán (không giới hạn theo người tạo)
 const FULL_VISIBILITY_ROLES: UserRole[] = [UserRole.ADMIN_SALE, UserRole.BOD, UserRole.ADMIN];
 
@@ -422,10 +433,15 @@ export class PaymentRequestService {
         return result;
     }
 
-    async getServiceBudgetInfo(projectId: string, taskId: string, excludeRequestId?: string) {
+    async getServiceBudgetInfo(projectId: string, taskId: string, excludeRequestId?: string, viewer?: PaymentRequestViewer) {
         const task = await this.taskRepo.findOne({
             where: { id: taskId },
             relations: [
+                "project",
+                "project.team",
+                "project.team.teamLead",
+                "project.team.members",
+                "project.team.members.user",
                 "contractService",
                 "contractService.service",
                 "opportunityServiceJob",
@@ -434,6 +450,16 @@ export class PaymentRequestService {
             ]
         });
         if (!task) throw new Error("Không tìm thấy công việc");
+
+        if (viewer && !FULL_VISIBILITY_ROLES.includes(viewer.role as UserRole)) {
+            const isTaskParticipant = [task.assigneeId, task.helperId, task.supervisorId].includes(viewer.userId);
+            const isProjectTeam =
+                task.project?.team?.teamLead?.id === viewer.userId ||
+                task.project?.team?.members?.some((m: any) => m.user?.id === viewer.userId);
+            if (!isTaskParticipant && !isProjectTeam) {
+                throw Object.assign(new Error("Bạn không có quyền xem ngân sách công việc này"), { statusCode: 403 });
+            }
+        }
 
         const contractService = task.contractService;
         const oppService = task.opportunityServiceJob?.opportunityService;
@@ -583,7 +609,7 @@ export class PaymentRequestService {
      * Lấy tổng hợp ngân sách, chi phí và tỷ lệ giải ngân của một dự án
      * Phục vụ Finance/Budget Widget và Bảng Thống kê dịch vụ trên trang Dự án
      */
-    async getProjectBudgetSummary(projectId: string) {
+    async getProjectBudgetSummary(projectId: string, viewer?: PaymentRequestViewer) {
         if (!projectId) {
             throw new Error("Vui lòng cung cấp mã dự án (projectId)");
         }
@@ -591,11 +617,32 @@ export class PaymentRequestService {
         const projectRepo = AppDataSource.getRepository(Projects);
         const project = await projectRepo.findOne({
             where: { id: projectId },
-            relations: ["contract", "contract.services", "contract.services.service"]
+            relations: [
+                "contract",
+                "contract.opportunity",
+                "contract.opportunity.createdBy",
+                "contract.services",
+                "contract.services.service",
+                "team",
+                "team.teamLead",
+                "team.members",
+                "team.members.user"
+            ]
         });
 
         if (!project) {
             throw new Error("Không tìm thấy dự án");
+        }
+
+        if (viewer && !FULL_VISIBILITY_ROLES.includes(viewer.role as UserRole)) {
+            const isAllowedRole = [UserRole.PM, UserRole.ACCOUNT, UserRole.BD].includes(viewer.role as UserRole);
+            const isProjectMember =
+                project.team?.teamLead?.id === viewer.userId ||
+                project.team?.members?.some((m: any) => m.user?.id === viewer.userId) ||
+                project.contract?.opportunity?.createdBy?.id === viewer.userId;
+            if (!isAllowedRole || !isProjectMember) {
+                throw Object.assign(new Error("Bạn không có quyền xem tổng hợp ngân sách dự án này"), { statusCode: 403 });
+            }
         }
 
         const allProjectTasks = await this.taskRepo.find({
@@ -729,9 +776,8 @@ export class PaymentRequestService {
             throw new Error("Vui lòng nhập nội dung yêu cầu thanh toán");
         }
 
-        if (!dto.amount || Number(dto.amount) <= 0) {
-            throw new Error("Vui lòng nhập số tiền thanh toán hợp lệ lớn hơn 0");
-        }
+        const validAmount = assertFinitePositiveAmount(dto.amount, "Số tiền thanh toán");
+        dto.amount = validAmount;
 
         if (!dto.dueDate) {
             throw new Error("Vui lòng chọn thời hạn thanh toán");
@@ -1051,10 +1097,8 @@ export class PaymentRequestService {
 
         // Chặn sửa amount thấp hơn paidAmount nếu phiếu đã có giải ngân
         if (dto.amount !== undefined) {
-            const newAmount = Math.round(Number(dto.amount));
-            if (newAmount <= 0) {
-                throw new Error("Số tiền thanh toán phải lớn hơn 0");
-            }
+            const newAmount = assertFinitePositiveAmount(dto.amount, "Số tiền thanh toán");
+            dto.amount = newAmount;
             const currentPaid = Math.round(Number(request.paidAmount || 0));
             if (currentPaid > 0 && newAmount < currentPaid) {
                 throw new Error(`Không thể giảm số tiền yêu cầu thanh toán (${newAmount.toLocaleString("vi-VN")}đ) thấp hơn số tiền đã chi (${currentPaid.toLocaleString("vi-VN")}đ)`);
@@ -1235,8 +1279,19 @@ export class PaymentRequestService {
         });
 
         if (dto.content !== undefined) request.content = dto.content;
-        if (dto.amount !== undefined) request.amount = dto.amount;
+        if (dto.amount !== undefined) {
+            request.amount = assertFinitePositiveAmount(dto.amount, "Số tiền thanh toán") as any;
+        }
         if (dto.dueDate !== undefined) request.dueDate = dto.dueDate;
+
+        request.overBudgetReason = await this.validateBudgetReason(
+            request.type,
+            request.projectId,
+            request.taskId,
+            Number(request.amount),
+            dto.overBudgetReason !== undefined ? dto.overBudgetReason : request.overBudgetReason,
+            id
+        );
 
         // Hoá đơn bổ sung: cộng dồn vào danh sách hiện có (không xoá hồ sơ cũ) trừ khi FE truyền cờ replace
         if (Array.isArray(dto.addInvoiceImages) && dto.addInvoiceImages.length) {
@@ -1380,49 +1435,63 @@ export class PaymentRequestService {
     }
 
     async bodDecision(id: string, action: "APPROVE" | "REJECT" | "REQUEST_MORE_DOCS", reason: string, bodUserId: string, confirmedDueDate?: string) {
-        const request = await this.getOne(id);
+        const saved = await AppDataSource.transaction(async (manager) => {
+            const prRepo = manager.getRepository(PaymentRequests);
+            const request = await prRepo
+                .createQueryBuilder("pr")
+                .setLock("pessimistic_write")
+                .where("pr.id = :id", { id })
+                .getOne();
 
-        if (request.approvalStatus !== PaymentRequestApprovalStatus.PENDING_BOD) {
-            throw new Error("Yêu cầu thanh toán không ở trạng thái chờ BOD xác nhận");
-        }
+            if (!request) throw new Error("Không tìm thấy yêu cầu thanh toán");
 
-        request.bodDecisionById = bodUserId;
-        request.bodDecisionAt = new Date();
-        request.bodDecisionReason = reason || null;
-
-        if (action === "APPROVE") {
-            request.approvalStatus = PaymentRequestApprovalStatus.APPROVED;
-            if (confirmedDueDate) {
-                request.confirmedDueDate = new Date(confirmedDueDate) as any;
-                request.confirmedDueDateById = bodUserId;
+            if (request.approvalStatus !== PaymentRequestApprovalStatus.PENDING_BOD) {
+                throw new Error("Yêu cầu thanh toán không ở trạng thái chờ BOD xác nhận");
             }
-            if (request.taskId) {
-                const task = await this.taskRepo.findOne({ where: { id: request.taskId } });
-                if (task) {
-                    task.spentAmount = Number(task.spentAmount || 0) + Number(request.amount);
-                    await this.taskRepo.save(task);
+
+            request.bodDecisionById = bodUserId;
+            request.bodDecisionAt = new Date();
+            request.bodDecisionReason = reason || null;
+
+            if (action === "APPROVE") {
+                request.approvalStatus = PaymentRequestApprovalStatus.APPROVED;
+                if (confirmedDueDate) {
+                    request.confirmedDueDate = new Date(confirmedDueDate) as any;
+                    request.confirmedDueDateById = bodUserId;
                 }
+                if (request.taskId) {
+                    const taskRepo = manager.getRepository(Tasks);
+                    const task = await taskRepo
+                        .createQueryBuilder("task")
+                        .setLock("pessimistic_write")
+                        .where("task.id = :id", { id: request.taskId })
+                        .getOne();
+                    if (task) {
+                        task.spentAmount = Number(task.spentAmount || 0) + Number(request.amount);
+                        await taskRepo.save(task);
+                    }
+                }
+            } else if (action === "REJECT") {
+                if (!reason || !reason.trim()) {
+                    throw new Error("Vui lòng nhập lý do từ chối");
+                }
+                request.approvalStatus = PaymentRequestApprovalStatus.REJECTED;
+                if (request.type === PaymentRequestType.ADVANCE) {
+                    request.settlementStatus = PaymentSettlementStatus.NOT_APPLICABLE;
+                }
+            } else if (action === "REQUEST_MORE_DOCS") {
+                if (!reason || !reason.trim()) {
+                    throw new Error("Vui lòng nhập lý do yêu cầu bổ sung");
+                }
+                request.approvalStatus = PaymentRequestApprovalStatus.NEED_MORE_DOCS;
+            } else {
+                throw new Error("Hành động không hợp lệ");
             }
-        } else if (action === "REJECT") {
-            if (!reason || !reason.trim()) {
-                throw new Error("Vui lòng nhập lý do từ chối");
-            }
-            request.approvalStatus = PaymentRequestApprovalStatus.REJECTED;
-            if (request.type === PaymentRequestType.ADVANCE) {
-                request.settlementStatus = PaymentSettlementStatus.NOT_APPLICABLE;
-            }
-        } else if (action === "REQUEST_MORE_DOCS") {
-            if (!reason || !reason.trim()) {
-                throw new Error("Vui lòng nhập lý do yêu cầu bổ sung");
-            }
-            request.approvalStatus = PaymentRequestApprovalStatus.NEED_MORE_DOCS;
-        } else {
-            throw new Error("Hành động không hợp lệ");
-        }
 
-        request.paymentStatus = computePaymentStatus(request);
-        this.pushHistory(request, { action: "BOD_DECISION", byId: bodUserId, note: reason || null });
-        const saved = await this.repo.save(request);
+            request.paymentStatus = computePaymentStatus(request);
+            this.pushHistory(request, { action: "BOD_DECISION", byId: bodUserId, note: reason || null });
+            return await prRepo.save(request);
+        });
 
         if (action === "APPROVE") {
             await this.notifyUser(saved.requesterId, {
@@ -1494,10 +1563,7 @@ export class PaymentRequestService {
 
             let payThisTime: number;
             if (dto.paidAmountThisTime !== undefined) {
-                payThisTime = Math.round(Number(dto.paidAmountThisTime));
-                if (payThisTime <= 0) {
-                    throw new Error("Số tiền chi đợt này phải lớn hơn 0");
-                }
+                payThisTime = assertFinitePositiveAmount(dto.paidAmountThisTime, "Số tiền chi đợt này");
                 if (payThisTime > remainingToPay) {
                     throw new Error(`Số tiền chi đợt này (${payThisTime.toLocaleString("vi-VN")}đ) không được vượt quá số tiền còn lại (${remainingToPay.toLocaleString("vi-VN")}đ)`);
                 }
@@ -1873,46 +1939,67 @@ export class PaymentRequestService {
     }
 
     async cancel(id: string, actorId: string, actorRole: string, reason?: string) {
-        const request = await this.getOne(id);
+        const saved = await AppDataSource.transaction(async (manager) => {
+            const prRepo = manager.getRepository(PaymentRequests);
+            const request = await prRepo
+                .createQueryBuilder("pr")
+                .setLock("pessimistic_write")
+                .where("pr.id = :id", { id })
+                .getOne();
 
-        if (request.paidAt || request.paymentStatus === PaymentDueStatus.PAID) {
-            throw new Error("Yêu cầu thanh toán đã được chi tiền, không thể hủy");
-        }
-        if (request.approvalStatus === PaymentRequestApprovalStatus.CANCELLED) {
-            throw new Error("Yêu cầu thanh toán đã bị hủy trước đó");
-        }
-        if (request.approvalStatus === PaymentRequestApprovalStatus.REJECTED) {
-            throw new Error("Yêu cầu thanh toán đã bị từ chối, không thể hủy");
-        }
+            if (!request) throw new Error("Không tìm thấy yêu cầu thanh toán");
 
-        const isBodOrAdmin = [UserRole.BOD, UserRole.ADMIN].includes(actorRole as UserRole);
-
-        if (request.approvalStatus === PaymentRequestApprovalStatus.APPROVED) {
-            if (!isBodOrAdmin) {
-                throw new Error("Bạn không có quyền hủy yêu cầu thanh toán đã được duyệt");
+            const currentPaid = Number(request.paidAmount || 0);
+            if (
+                request.paidAt ||
+                currentPaid > 0 ||
+                request.paymentStatus === PaymentDueStatus.PAID ||
+                request.paymentStatus === PaymentDueStatus.PARTIALLY_PAID
+            ) {
+                throw new Error("Yêu cầu thanh toán đã được chi tiền, không thể hủy");
             }
-            if (!reason) {
-                throw new Error("Vui lòng nhập lý do hủy");
+            if (request.approvalStatus === PaymentRequestApprovalStatus.CANCELLED) {
+                throw new Error("Yêu cầu thanh toán đã bị hủy trước đó");
             }
-            if (request.taskId) {
-                const task = await this.taskRepo.findOne({ where: { id: request.taskId } });
-                if (task) {
-                    task.spentAmount = Math.max(0, Number(task.spentAmount || 0) - Number(request.amount));
-                    await this.taskRepo.save(task);
+            if (request.approvalStatus === PaymentRequestApprovalStatus.REJECTED) {
+                throw new Error("Yêu cầu thanh toán đã bị từ chối, không thể hủy");
+            }
+
+            const isBodOrAdmin = [UserRole.BOD, UserRole.ADMIN].includes(actorRole as UserRole);
+
+            if (request.approvalStatus === PaymentRequestApprovalStatus.APPROVED) {
+                if (!isBodOrAdmin) {
+                    throw new Error("Bạn không có quyền hủy yêu cầu thanh toán đã được duyệt");
+                }
+                if (!reason) {
+                    throw new Error("Vui lòng nhập lý do hủy");
+                }
+                if (request.taskId) {
+                    const taskRepo = manager.getRepository(Tasks);
+                    const task = await taskRepo
+                        .createQueryBuilder("task")
+                        .setLock("pessimistic_write")
+                        .where("task.id = :id", { id: request.taskId })
+                        .getOne();
+                    if (task) {
+                        task.spentAmount = Math.max(0, Number(task.spentAmount || 0) - Number(request.amount));
+                        await taskRepo.save(task);
+                    }
+                }
+            } else {
+                if (request.requesterId !== actorId && !isBodOrAdmin) {
+                    throw new Error("Bạn không phải người tạo yêu cầu này");
                 }
             }
-        } else {
-            if (request.requesterId !== actorId && !isBodOrAdmin) {
-                throw new Error("Bạn không phải người tạo yêu cầu này");
-            }
-        }
 
-        request.approvalStatus = PaymentRequestApprovalStatus.CANCELLED;
-        if (request.type === PaymentRequestType.ADVANCE) {
-            request.settlementStatus = PaymentSettlementStatus.NOT_APPLICABLE;
-        }
-        this.pushHistory(request, { action: "CANCELLED", byId: actorId, note: reason || null });
-        const saved = await this.repo.save(request);
+            request.approvalStatus = PaymentRequestApprovalStatus.CANCELLED;
+            request.paymentStatus = PaymentDueStatus.NOT_APPLICABLE;
+            if (request.type === PaymentRequestType.ADVANCE) {
+                request.settlementStatus = PaymentSettlementStatus.NOT_APPLICABLE;
+            }
+            this.pushHistory(request, { action: "CANCELLED", byId: actorId, note: reason || null });
+            return await prRepo.save(request);
+        });
 
         await this.notifyUser(saved.requesterId, {
             title: "Yêu cầu thanh toán đã bị hủy",
@@ -2000,10 +2087,23 @@ export class PaymentRequestService {
         return { message: "Đã xóa yêu cầu thanh toán" };
     }
 
-    async getTaskSpent(taskId: string) {
-        const task = await this.taskRepo.findOne({ where: { id: taskId } });
+    async getTaskSpent(taskId: string, viewer?: PaymentRequestViewer) {
+        const task = await this.taskRepo.findOne({
+            where: { id: taskId },
+            relations: ["project", "project.team", "project.team.teamLead", "project.team.members", "project.team.members.user"]
+        });
         if (!task) {
             throw new Error("Không tìm thấy công việc");
+        }
+
+        if (viewer && !FULL_VISIBILITY_ROLES.includes(viewer.role as UserRole)) {
+            const isTaskParticipant = [task.assigneeId, task.helperId, task.supervisorId].includes(viewer.userId);
+            const isProjectTeam =
+                task.project?.team?.teamLead?.id === viewer.userId ||
+                task.project?.team?.members?.some((m: any) => m.user?.id === viewer.userId);
+            if (!isTaskParticipant && !isProjectTeam) {
+                throw Object.assign(new Error("Bạn không có quyền xem chi phí công việc này"), { statusCode: 403 });
+            }
         }
 
         const cost = Number(task.cost || 0);
@@ -2070,7 +2170,7 @@ export class PaymentRequestService {
         };
     }
 
-    async getDocPreviewData(id: string): Promise<any> {
+    async getDocPreviewData(id: string, viewer?: PaymentRequestViewer): Promise<any> {
         const repo = AppDataSource.getRepository(PaymentRequests);
         const request = await repo.findOne({
             where: { id },
@@ -2079,6 +2179,9 @@ export class PaymentRequestService {
 
         if (!request) {
             throw new Error("Không tìm thấy yêu cầu thanh toán");
+        }
+        if (viewer && !canViewRequest(request, viewer)) {
+            throw Object.assign(new Error("Bạn không có quyền xem yêu cầu thanh toán này"), { statusCode: 403 });
         }
 
         const d = request.createdAt ? new Date(request.createdAt) : new Date();
@@ -2154,8 +2257,8 @@ export class PaymentRequestService {
         };
     }
 
-    async generateWordFile(id: string, customData?: any): Promise<{ buffer: Buffer; fileName: string }> {
-        const preview = await this.getDocPreviewData(id);
+    async generateWordFile(id: string, customData?: any, viewer?: PaymentRequestViewer): Promise<{ buffer: Buffer; fileName: string }> {
+        const preview = await this.getDocPreviewData(id, viewer);
         let docInput: FillPaymentRequestDocInput = {
             voucherNo: customData?.stt || preview.stt,
             requestDate: customData?.requestDate || preview.requestDate,

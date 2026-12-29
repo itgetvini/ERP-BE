@@ -16,7 +16,7 @@ import { SecurityService } from "../../../shared/services/Security.Service";
 import { ContractServices, ContractServiceStatus } from "../../contract/entities/ContractService.entity";
 import { Violations } from "../entities/Violation.entity";
 import { taskEmitter, TASK_EVENTS } from "../events/TaskEmitter";
-import { isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
+import { isManagementRole, isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
 import { TaskResultCheckService } from "./TaskResultCheck.Service";
 import { assertSubtasksCompleted } from "../helpers/SubtaskCompletion.helper";
 import { assertSubtaskPlanApproved } from "../helpers/SubtaskPlanApproval.helper";
@@ -58,8 +58,17 @@ export class TaskResultService extends TaskBaseService {
     private vinicoinService = new VinicoinService();
 
     async submitResult(id: string, data: SubmitResultData, currentUser?: { id: string, userId?: string; role?: string }) {
-        const task = await this.getOne(id);
+        const task = await this.getOne(id, currentUser);
         this.assertTaskProjectNotOnHold(task);
+        const currentId = await this.resolveActorUserId(currentUser);
+        if (!currentId) throw this.httpError("Tài khoản chưa được liên kết nhân sự để nộp kết quả", 401);
+        const canSubmit =
+            [task.assigneeId, task.helperId].includes(currentId) ||
+            isManagementRole(currentUser?.role) ||
+            this.isProjectOperatorFromTeam(task.project?.team, currentUser);
+        if (!canSubmit) {
+            throw this.httpError("Chỉ người thực hiện hoặc quản lý dự án mới có quyền nộp kết quả", 403);
+        }
         const submittableStatuses = [
             TaskStatus.DOING,
             TaskStatus.REJECTED,
@@ -71,8 +80,6 @@ export class TaskResultService extends TaskBaseService {
         }
         await assertSubtaskPlanApproved(this.taskRepository, task, "nộp kết quả");
         await assertSubtasksCompleted(this.taskRepository, task, "nộp kết quả");
-        const currentId = await this.resolveActorUserId(currentUser);
-        if (!currentId) throw this.httpError("Tài khoản chưa được liên kết nhân sự để nộp kết quả", 401);
         const resultType = data.result?.type;
         if (!data.result || ((resultType === "FILE" || resultType === "LINK") && !data.result.url)) {
             throw this.httpError("Kết quả công việc không hợp lệ", 400);

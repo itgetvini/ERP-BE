@@ -41,7 +41,6 @@ function extractToken(socket: Socket) {
     const bearerToken = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : undefined;
 
     return socket.handshake.auth?.token
-        || socket.handshake.query?.token
         || bearerToken
         || cookies.accessToken;
 }
@@ -50,6 +49,15 @@ let ioInstance: Server | null = null;
 
 export function getSocketIO() {
     return ioInstance;
+}
+
+export function disconnectUserSockets(userId?: string | null): void {
+    if (!ioInstance || !userId) return;
+    try {
+        ioInstance.in(`user:${userId}`).disconnectSockets(true);
+    } catch (err) {
+        console.error("Error disconnecting user sockets:", err);
+    }
 }
 
 export function broadcastToRoom(roomId: string, event: string, payload: unknown): void {
@@ -189,7 +197,7 @@ export function initSocket(httpServer: HttpServer) {
 
         socket.on("typing", (payload: string | { roomId: string }) => {
             const roomId = typeof payload === "string" ? payload : payload?.roomId;
-            if (!roomId) return;
+            if (!roomId || roomId.startsWith("user:") || !socket.rooms.has(roomId)) return;
             socket.to(roomId).emit("user_typing", {
                 roomId,
                 userId: socket.user?.userId,
@@ -199,7 +207,7 @@ export function initSocket(httpServer: HttpServer) {
 
         socket.on("stop_typing", (payload: string | { roomId: string }) => {
             const roomId = typeof payload === "string" ? payload : payload?.roomId;
-            if (!roomId) return;
+            if (!roomId || roomId.startsWith("user:") || !socket.rooms.has(roomId)) return;
             socket.to(roomId).emit("user_stop_typing", {
                 roomId,
                 userId: socket.user?.userId,

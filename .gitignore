@@ -5,7 +5,13 @@ build/
 tmp/
 temp/
 .env
+.env.*
+!.env*.example
 *.sql
+*.backup
+*.dump
+*.pem
+*.key
 *.log
 *.txt
 scripts/

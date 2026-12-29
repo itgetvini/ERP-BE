@@ -7,11 +7,11 @@ const quotationController = new QuotationController();
 
 const quotationManageRoles = roleMiddleware(["ADMIN", "BOD", "BD", "ADMIN_SALE"]);
 
-router.get("/", quotationController.getAll);
-router.get("/:id/export-preview", quotationController.getExportPreview);
-router.post("/:id/export", quotationController.download);
-router.get("/:id", quotationController.getOne);
-router.get("/opportunity/:opportunityId", quotationController.getByOpportunity); // Get all quotes for an opp
+router.get("/", quotationManageRoles, quotationController.getAll);
+router.get("/:id/export-preview", quotationManageRoles, quotationController.getExportPreview);
+router.post("/:id/export", quotationManageRoles, quotationController.download);
+router.get("/:id", quotationManageRoles, quotationController.getOne);
+router.get("/opportunity/:opportunityId", quotationManageRoles, quotationController.getByOpportunity); // Get all quotes for an opp
 router.post("/", quotationManageRoles, quotationController.create);
 router.post("/addendum", quotationManageRoles, quotationController.createAddendum);
 router.put("/:id", quotationManageRoles, quotationController.update);

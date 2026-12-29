@@ -121,7 +121,11 @@ export class SpellingCheckController {
 
     getStatus = async (req: Request, res: Response) => {
         try {
-            const result = await this.service.getStatus(req.params.jobId as string);
+            const jobId = String(req.params.jobId || "");
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) {
+                return res.status(400).json({ message: "Mã jobId không hợp lệ" });
+            }
+            const result = await this.service.getStatus(jobId);
             res.status(200).json(result);
         } catch (error: any) {
             res.status(error.statusCode || error.response?.status || 500).json({ message: error.message });
@@ -130,9 +134,13 @@ export class SpellingCheckController {
 
     getPdf = async (req: Request, res: Response) => {
         try {
-            const stream = await this.service.getPdfStream(req.params.jobId as string);
+            const jobId = String(req.params.jobId || "");
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) {
+                return res.status(400).json({ message: "Mã jobId không hợp lệ" });
+            }
+            const stream = await this.service.getPdfStream(jobId);
             res.setHeader("Content-Type", "application/pdf");
-            res.setHeader("Content-Disposition", `attachment; filename="spell_report_${req.params.jobId}.pdf"`);
+            res.setHeader("Content-Disposition", `attachment; filename="spell_report_${encodeURIComponent(jobId)}.pdf"`);
             stream.pipe(res);
         } catch (error: any) {
             res.status(error.response?.status || 500).json({ message: "Không thể tải báo cáo PDF" });
@@ -141,7 +149,11 @@ export class SpellingCheckController {
 
     delete = async (req: Request, res: Response) => {
         try {
-            const result = await this.service.delete(req.params.jobId as string);
+            const jobId = String(req.params.jobId || "");
+            if (!/^[A-Za-z0-9_-]{1,64}$/.test(jobId)) {
+                return res.status(400).json({ message: "Mã jobId không hợp lệ" });
+            }
+            const result = await this.service.delete(jobId);
             res.status(200).json(result);
         } catch (error: any) {
             res.status(error.response?.status || 500).json({ message: error.message });

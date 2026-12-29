@@ -16,7 +16,7 @@ import { SecurityService } from "../../../shared/services/Security.Service";
 import { ContractServices, ContractServiceStatus } from "../../contract/entities/ContractService.entity";
 import { Violations } from "../entities/Violation.entity";
 import { taskEmitter, TASK_EVENTS } from "../events/TaskEmitter";
-import { Accounts, isManagementRole, isProjectManagementRole, UserRole } from "../../account/entities/Account.entity";
+import { Accounts, isManagementRole, isProjectManagementRole, isStaffRole, UserRole } from "../../account/entities/Account.entity";
 import { ProjectTeams } from "../../project/entities/ProjectTeam.entity";
 import { TeamMembers, MemberRole, memberHasRole } from "../../project/entities/TeamMember.entity";
 import { assertProjectNotOnHold, assertTaskProjectNotOnHold } from "../../project/helpers/ProjectHold.helper";
@@ -338,6 +338,23 @@ export class TaskBaseService {
             !isOpportunityVideoDemo &&
             !this.isProjectOperatorFromTeam(task.project?.team, actor)) {
             throw this.httpError("Bạn không có quyền xem công việc ngoài dự án được phân công", 403);
+        }
+
+        if (actor && isStaffRole(actor.role) && !isOpportunityVideoDemo) {
+            const actorUserId = actor.userId || actor.id;
+            const isDirectParticipant = Boolean(actorUserId) && [
+                task.assigneeId,
+                task.helperId,
+                task.supervisorId,
+                task.supportLeadId,
+            ].includes(actorUserId as string);
+            const isTeamMember = Boolean(actorUserId) && (
+                task.project?.team?.teamLead?.id === actorUserId ||
+                task.project?.team?.members?.some((m: any) => m.user?.id === actorUserId)
+            );
+            if (!isDirectParticipant && !isTeamMember) {
+                throw this.httpError("Bạn không có quyền xem công việc này", 403);
+            }
         }
         return task;
     }

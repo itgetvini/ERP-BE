@@ -14,7 +14,7 @@ const upload = multer({
     storage: multer.memoryStorage(),
     limits: { fileSize: 25 * 1024 * 1024, files: 1 },
     fileFilter: (_req, file, cb) => {
-        if (DANGEROUS_EXTENSIONS.test(file.originalname || "")) {
+        if (DANGEROUS_EXTENSIONS.test(file.originalname || "") || file.mimetype === "image/svg+xml") {
             return cb(new Error("Định dạng tệp không an toàn, bị cấm lưu trữ trong thư viện tài liệu"));
         }
         cb(null, true);

@@ -20,6 +20,11 @@ export class DeviceKeyService {
             JSON.stringify({ secret, userId }),
             { EX: KEY_TTL_SECONDS }
         );
+        try {
+            const userKeysSet = `device:user-keys:${userId}`;
+            await redisClientProxy.sAdd(userKeysSet, keyId);
+            await redisClientProxy.expire(userKeysSet, KEY_TTL_SECONDS);
+        } catch {}
         return { keyId, secret };
     }
 
@@ -41,7 +46,26 @@ export class DeviceKeyService {
     static async revoke(keyId: string): Promise<void> {
         if (!keyId) return;
         try {
+            const data = await this.get(keyId);
             await redisClientProxy.del(`device:key:${keyId}`);
+            if (data?.userId) {
+                await redisClientProxy.sRem(`device:user-keys:${data.userId}`, keyId);
+            }
+        } catch {}
+    }
+
+    /**
+     * Thu hồi toàn bộ khóa phiên thiết bị của một user khi đổi/reset mật khẩu hoặc khóa tài khoản
+     */
+    static async revokeAllForUser(userId?: string | null): Promise<void> {
+        if (!userId) return;
+        try {
+            const userKeysSet = `device:user-keys:${userId}`;
+            const keyIds: string[] = (await redisClientProxy.sMembers(userKeysSet)) || [];
+            for (const keyId of keyIds) {
+                await redisClientProxy.del(`device:key:${keyId}`);
+            }
+            await redisClientProxy.del(userKeysSet);
         } catch {}
     }
 }

@@ -55,32 +55,6 @@ export class DebtService {
     }
 
     async getByContract(contractId: string, userInfo?: { id: string, role: string, userId?: string, companyId?: string }) {
-        try {
-            const milestones = await this.milestoneRepository.find({
-                where: { contract: { id: contractId } },
-                relations: ["contract", "debt"]
-            });
-
-            const contract = milestones[0]?.contract;
-            if (contract && !isContractClosed(contract)) {
-                const unlinkedMilestones = milestones.filter(m => !m.debt);
-                if (unlinkedMilestones.length > 0) {
-                    const newDebts = unlinkedMilestones.map(m => this.debtRepository.create({
-                        name: `Phải thu: ${m.name}`,
-                        contract: m.contract,
-                        milestone: m,
-                        amount: m.amount,
-                        dueDate: m.dueDate || new Date(),
-                        status: DebtStatus.UNPAID,
-                        ...SecurityService.getTenantWhere()
-                    } as any) as unknown as Debts);
-                    await this.debtRepository.save(newDebts);
-                }
-            }
-        } catch (syncErr) {
-            console.error("Error auto-syncing debts in getByContract:", syncErr);
-        }
-
         let rbacWhere: any = {};
         if (userInfo) {
             rbacWhere = SecurityService.getDebtFilters(userInfo);
@@ -131,12 +105,25 @@ export class DebtService {
     }
 
     async delete(id: string) {
-        const debt = await this.getOne(id);
-        assertDebtNotLocked(debt);
-        if (debt.payments && debt.payments.length > 0) {
-            throw new Error("Không thể xóa khoản nợ đã có lượt thanh toán");
-        }
-        return await this.debtRepository.remove(debt);
+        return await AppDataSource.transaction(async (em) => {
+            const debtRepo = em.getRepository(Debts);
+            const debt = await debtRepo
+                .createQueryBuilder("debt")
+                .setLock("pessimistic_write")
+                .where("debt.id = :id", { id })
+                .getOne();
+            if (!debt) throw new Error("Không tìm thấy khoản nợ");
+
+            assertDebtNotLocked(debt);
+
+            const paymentCount = await em.getRepository("DebtPayments").count({
+                where: { debt: { id: debt.id } } as any
+            });
+            if (paymentCount > 0) {
+                throw new Error("Không thể xóa khoản nợ đã có lượt thanh toán");
+            }
+            return await debtRepo.remove(debt);
+        });
     }
 
     /**
