@@ -363,7 +363,10 @@ export class QuotationService {
         await this.notifyBod({
             title: "Báo giá mới",
             content: `Báo giá mới được tạo - ${opportunity.name}`,
-            quotationId: saved.id
+            quotationId: saved.id,
+            link: `/opportunities/${opportunity.id}`,
+            relatedEntityId: opportunity.id,
+            relatedEntityType: "Opportunities"
         });
 
         quotationEmitter.emit(QUOTATION_EVENTS.CREATED, saved);
@@ -468,7 +471,10 @@ export class QuotationService {
         await this.notifyBod({
             title: "Báo giá phụ lục mới",
             content: `Báo giá phụ lục Ver ${saved.version} cho cơ hội ${opportunity.opportunityCode}-${opportunity.name} đã được tạo bởi ${userInfo?.userId || 'Hệ thống'}`,
-            quotationId: saved.id
+            quotationId: saved.id,
+            link: `/opportunities/${opportunity.id}`,
+            relatedEntityId: opportunity.id,
+            relatedEntityType: "Opportunities"
         });
 
         quotationEmitter.emit(QUOTATION_EVENTS.CREATED, saved);
@@ -587,10 +593,16 @@ export class QuotationService {
         const saved = await this.quotationRepository.save(quotation);
 
         // Notify management
+        const opportunityId = saved.opportunity?.id || quotation.opportunity?.id;
         await this.notifyManagement({
             title: "Báo giá được cập nhật",
             content: `Báo giá đã được cập nhật- ${saved.opportunity?.name} .`,
-            quotationId: saved.id
+            quotationId: saved.id,
+            ...(opportunityId ? {
+                link: `/opportunities/${opportunityId}`,
+                relatedEntityId: opportunityId,
+                relatedEntityType: "Opportunities"
+            } : {})
         });
 
         quotationEmitter.emit(QUOTATION_EVENTS.UPDATED, saved);
