@@ -35,13 +35,13 @@ export class ProjectServiceAddendumService extends ProjectBaseService {
     ) {
         const project = await this.projectRepository.findOne({
             where: { id },
-            relations: ["contract", "team", "team.teamLead"]
+            relations: ["contract", "team", "team.teamLead", "team.members", "team.members.user"]
         });
         if (!project) throw new Error("Không tìm thấy dự án");
         this.assertLoadedProjectNotOnHold(project);
         if (!project.contract) throw new Error("Dự án chưa liên kết hợp đồng");
 
-        if (!this.canCreateProjectWork(userInfo)) {
+        if (!this.canCreateProjectWork(userInfo, project)) {
             throw new Error("Bạn không có quyền bổ sung dịch vụ cho dự án này");
         }
 

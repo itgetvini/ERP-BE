@@ -110,9 +110,19 @@ export class ProjectBaseService {
         return project.team?.teamLead?.id === actorUserId;
     }
 
-    protected canCreateProjectWork(userInfo?: { id: string, role: string, userId?: string }) {
+    protected canCreateProjectWork(userInfo?: { id: string, role: string, userId?: string }, project?: Projects) {
         if (!userInfo) return false;
-        return [UserRole.ADMIN, UserRole.PM, UserRole.ACCOUNT].includes(userInfo.role as UserRole);
+        if ([UserRole.ADMIN, UserRole.PM].includes(userInfo.role as UserRole)) return true;
+        if (userInfo.role === UserRole.ACCOUNT) {
+            if (!project) return false;
+            const actorUserId = userInfo.userId || userInfo.id;
+            if (!actorUserId) return false;
+            return project.team?.teamLead?.id === actorUserId ||
+                Boolean(project.team?.members?.some(member =>
+                    member.user?.id === actorUserId && memberHasRole(member, MemberRole.ACCOUNT)
+                ));
+        }
+        return false;
     }
 
     protected mapContractServiceToMonthlyItem(cs: ContractServices) {

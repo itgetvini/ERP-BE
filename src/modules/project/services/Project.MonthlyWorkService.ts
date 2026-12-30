@@ -35,7 +35,7 @@ export class ProjectMonthlyWorkService extends ProjectBaseService {
         });
         if (!project) throw new Error("Không tìm thấy dự án");
         if (!project.contract) throw new Error("Dự án chưa liên kết hợp đồng");
-        if (!this.canCreateProjectWork(userInfo)) {
+        if (!this.canCreateProjectWork(userInfo, project)) {
             throw new Error("Bạn không có quyền tạo công việc tháng mới cho dự án này");
         }
 
@@ -128,7 +128,7 @@ export class ProjectMonthlyWorkService extends ProjectBaseService {
         if (!project) throw new Error("Không tìm thấy dự án");
         this.assertLoadedProjectNotOnHold(project);
         if (!project.contract) throw new Error("Dự án chưa liên kết hợp đồng");
-        if (!this.canCreateProjectWork(userInfo)) {
+        if (!this.canCreateProjectWork(userInfo, project)) {
             throw new Error("Bạn không có quyền tạo công việc tháng mới cho dự án này");
         }
 

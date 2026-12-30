@@ -16,6 +16,8 @@ import { Tasks } from "../../task/entities/Task.entity";
 import { TaskStatus, PerformerType, SubtaskPlanStatus } from "../../../shared/entities/Enums";
 import { calculatePercentageRewardPlan } from "../helpers/TaskReward.helper";
 import { Projects, ProjectStatus } from "../../project/entities/Project.entity";
+import { MemberRole, memberHasRole } from "../../project/entities/TeamMember.entity";
+import { UserRole } from "../../account/entities/Account.entity";
 import { NotificationService } from "../../notification/services/Notification.Service";
 import { VinicoinService } from "../../../shared/services/Vinicoin.Service";
 import { EntityManager, In, Not, ILike } from "typeorm";
@@ -100,11 +102,12 @@ export class AcceptanceService {
   async createRequest(data: {
     serviceIds: string[];
     userId: string;
+    role?: string;
     name: string;
     projectId: string;
     note?: string;
   }) {
-    const { serviceIds, userId, name, projectId, note } = data;
+    const { serviceIds, userId, role, name, projectId, note } = data;
 
     if (!Array.isArray(serviceIds) || serviceIds.length === 0) {
       throw new Error("Danh sách dịch vụ không hợp lệ hoặc trống");
@@ -113,8 +116,29 @@ export class AcceptanceService {
     const requester = await this.userRepo.findOneBy({ id: userId });
     if (!requester) throw new Error("Người yêu cầu không tồn tại");
 
-    const project = await this.projectRepo.findOneBy({ id: projectId });
+    const project = await this.projectRepo.findOne({
+      where: { id: projectId },
+      relations: ["team", "team.teamLead", "team.members", "team.members.user"],
+    });
     if (!project) throw new Error("Dự án không tồn tại");
+
+    if (role === UserRole.ACCOUNT) {
+      const isProjectAccount =
+        project.team?.teamLead?.id === userId ||
+        Boolean(
+          project.team?.members?.some(
+            (member) =>
+              member.user?.id === userId &&
+              memberHasRole(member, MemberRole.ACCOUNT),
+          ),
+        );
+      if (!isProjectAccount) {
+        throw this.httpError(
+          "Chỉ Account phụ trách dự án này mới có quyền gửi yêu cầu nghiệm thu",
+          403,
+        );
+      }
+    }
 
     if ([ProjectStatus.COMPLETED, ProjectStatus.CANCELLED].includes(project.status)) {
       throw this.httpError("Dự án đã hoàn tất hoặc đã đóng, không thể gửi yêu cầu nghiệm thu", 400);
