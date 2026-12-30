@@ -719,17 +719,26 @@ export class ProjectBaseService {
                     }
                 }
             });
+            const canViewServicePricing = Boolean(
+                userInfo &&
+                [UserRole.ADMIN, UserRole.BOD, UserRole.ADMIN_SALE].includes(userInfo.role as UserRole)
+            );
             for (const service of project.contract.services) {
                 const addendum = service.addendum;
-                const matchingItems = (addendum?.selectedItems || []).filter(item =>
-                    item.serviceId === service.serviceId &&
-                    (item.packageName || '') === (service.packageName || '') &&
-                    new Decimal(item.sellingPrice ?? 0).eq(service.sellingPrice ?? 0) &&
-                    new Decimal(item.budget ?? 0).eq(service.budget ?? 0)
-                );
-                const costs = [...new Set(matchingItems.filter(item => item.cost != null).map(item => String(item.cost)))];
-                const baseCost = addendum ? (costs.length === 1 ? costs[0] : null) : service.opportunityService?.costAtSale;
-                (service as any).pricingCost = baseCost == null ? null : new Decimal(baseCost).plus(service.budget ?? 0).toString();
+                if (canViewServicePricing) {
+                    const matchingItems = (addendum?.selectedItems || []).filter(item =>
+                        item.serviceId === service.serviceId &&
+                        (item.packageName || '') === (service.packageName || '') &&
+                        new Decimal(item.sellingPrice ?? 0).eq(service.sellingPrice ?? 0) &&
+                        new Decimal(item.budget ?? 0).eq(service.budget ?? 0)
+                    );
+                    const costs = [...new Set(matchingItems.filter(item => item.cost != null).map(item => String(item.cost)))];
+                    const baseCost = addendum ? (costs.length === 1 ? costs[0] : null) : service.opportunityService?.costAtSale;
+                    (service as any).pricingCost = baseCost == null ? null : new Decimal(baseCost).plus(service.budget ?? 0).toString();
+                } else {
+                    service.sellingPrice = 0;
+                    (service as any).pricingCost = null;
+                }
                 (service as any).addendumInfo = addendum ? { id: addendum.id, name: addendum.name, type: addendum.type } : null;
                 delete (service as any).addendum;
                 delete (service as any).opportunityService;
