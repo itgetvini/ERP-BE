@@ -60,10 +60,10 @@ export class Announcements extends BaseEntity {
     @Column({ type: "simple-array", nullable: true })
     targetUserIds: string[]
 
-    @Column({ type: "timestamp", nullable: true })
+    @Column({ type: "timestamptz", nullable: true })
     eventStartAt: Date
 
-    @Column({ type: "timestamp", nullable: true })
+    @Column({ type: "timestamptz", nullable: true })
     eventEndAt: Date
 
     @Column({ nullable: true })
@@ -84,7 +84,7 @@ export class Announcements extends BaseEntity {
     @Column({ type: "enum", enum: AnnouncementStatus, default: AnnouncementStatus.SENT })
     status: AnnouncementStatus
 
-    @Column({ type: "timestamp", nullable: true })
+    @Column({ type: "timestamptz", nullable: true })
     scheduledAt: Date
 
     @Column({ default: 0 })
