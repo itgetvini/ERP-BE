@@ -8,6 +8,9 @@ import { Users } from "../../user/entities/User.entity";
 import { Vendors } from "../../vendor/entities/Vendor.entity";
 import { VendorJobs } from "../../vendor/entities/VendorJob.entity";
 import { NotificationService } from "../../notification/services/Notification.Service";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("task-result");
 import { TaskReviewService } from "./TaskReview.Service";
 import { StringHelper } from "../../../shared/helpers/String.helper";
 import { Contracts } from "../../contract/entities/Contract.entity";
@@ -229,7 +232,7 @@ export class TaskResultService extends TaskBaseService {
                 scenarioIds = normalizeScenarioIds(checkOptions.scenarioIds ?? storedScope?.scenarioIds, scanSheetNames);
             } catch (err) {
                 if (err instanceof ScanScopeError) {
-                    console.log(`[RESULT_CHECK_DEBUG] phạm vi quét đã lưu không hợp lệ, bỏ qua vùng tự chọn taskId=${task.id} message=${err.message}`);
+                    log.debug({ taskId: task.id, message: err.message }, "Saved scan scope invalid, skipping custom regions");
                 } else {
                     throw err;
                 }

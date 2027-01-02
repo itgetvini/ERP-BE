@@ -11,6 +11,9 @@ import { LessThan, MoreThan, In } from 'typeorm';
 import { ulid } from 'ulid';
 import { ChatMessages } from '../../modules/chat-room/entities/ChatMessage.entity';
 import { destroyCloudinaryAsset, parseCloudinaryAssetInfo } from './cloudinary.helper';
+import { createLogger, serializeError } from '../logger';
+
+const log = createLogger('cron');
 
 export class CronHelper {
     /**
@@ -22,7 +25,7 @@ export class CronHelper {
          * Runs every 30 minutes to check for tasks that have passed their deadline.
          */
         cron.schedule('*/30 * * * *', async () => {
-            console.log('[Cron] Checking for overdue tasks at', new Date().toLocaleString());
+            log.debug('Checking for overdue tasks');
             try {
                 const taskRepository = AppDataSource.getRepository(Tasks);
                 const now = new Date();
@@ -48,10 +51,10 @@ export class CronHelper {
                 );
 
                 if (result.affected && result.affected > 0) {
-                    console.log(`[Cron] Found and updated ${result.affected} tasks to OVERDUE.`);
+                    log.info({ updated: result.affected }, 'Updated overdue tasks');
                 }
             } catch (error) {
-                console.error('[Cron] Error in overdue tasks check:', error);
+                log.error({ err: serializeError(error) }, 'Error in overdue tasks check');
             }
         });
 
@@ -60,7 +63,7 @@ export class CronHelper {
          * Runs every hour to check for unpaid debts that have passed their due date.
          */
         cron.schedule('0 * * * *', async () => {
-            console.log('[Cron] Checking for overdue debts at', new Date().toLocaleString());
+            log.debug('Checking for overdue debts');
             try {
                 const debtRepository = AppDataSource.getRepository(Debts);
                 const now = new Date();
@@ -83,10 +86,10 @@ export class CronHelper {
                 );
 
                 if (result.affected && result.affected > 0) {
-                    console.log(`[Cron] Found and updated ${result.affected} debts to OVERDUE.`);
+                    log.info({ updated: result.affected }, 'Updated overdue debts');
                 }
             } catch (error) {
-                console.error('[Cron] Error in overdue debts check:', error);
+                log.error({ err: serializeError(error) }, 'Error in overdue debts check');
             }
         });
 
@@ -96,7 +99,7 @@ export class CronHelper {
          * Transfers available vinicoins to withdrawn total and resets available to 0.
          */
         cron.schedule('0 0 1 * *', async () => {
-            console.log('[Cron] Monthly Vinicoin reset started at', new Date().toLocaleString());
+            log.debug('Monthly Vinicoin reset started');
             try {
                 const accountRepository = AppDataSource.getRepository(Accounts);
                 const periodParts = new Intl.DateTimeFormat('en-US', {
@@ -112,7 +115,7 @@ export class CronHelper {
                 });
 
                 if (accountsToReset.length === 0) {
-                    console.log('[Cron] No accounts with available vinicoin to reset.');
+                    log.debug('No accounts with available vinicoin to reset');
                     return;
                 }
 
@@ -149,9 +152,9 @@ export class CronHelper {
                     if (processed) processedCount += 1;
                 }
 
-                console.log(`[Cron] Monthly Vinicoin reset completed for ${processedCount} accounts.`);
+                log.info({ processedCount }, 'Monthly Vinicoin reset completed');
             } catch (error) {
-                console.error('[Cron] Error in monthly Vinicoin reset:', error);
+                log.error({ err: serializeError(error) }, 'Error in monthly Vinicoin reset');
             }
         }, { timezone: 'Asia/Ho_Chi_Minh' });
 
@@ -162,7 +165,7 @@ export class CronHelper {
          * Idempotent: `forceCloseForCron` tự bỏ qua nếu dự án đã resume/đã đóng.
          */
         cron.schedule('0 * * * *', async () => {
-            console.log('[Cron] Checking for projects to force-close at', new Date().toLocaleString());
+            log.debug('Checking for projects to force-close');
             try {
                 const projectRepository = AppDataSource.getRepository(Projects);
                 const dueProjects = await projectRepository.find({
@@ -182,12 +185,12 @@ export class CronHelper {
                         const result = await pauseService.forceCloseForCron(project.id);
                         if (result) closedCount += 1;
                     } catch (error) {
-                        console.error(`[Cron] Lỗi force đóng dự án ${project.id}:`, error);
+                        log.error({ projectId: project.id, err: serializeError(error) }, 'Error force-closing project');
                     }
                 }
-                console.log(`[Cron] Force-closed ${closedCount}/${dueProjects.length} projects.`);
+                log.info({ closedCount, total: dueProjects.length }, 'Force-closed projects');
             } catch (error) {
-                console.error('[Cron] Error in project auto-close job:', error);
+                log.error({ err: serializeError(error) }, 'Error in project auto-close job');
             }
         }, { timezone: 'Asia/Ho_Chi_Minh' });
 
@@ -199,13 +202,15 @@ export class CronHelper {
          * Chống gửi lặp bằng `Projects.lastReminderDate`.
          */
         cron.schedule('0 9 * * *', async () => {
-            console.log('[Cron] Sending project close reminders at', new Date().toLocaleString());
+            log.debug('Sending project close reminders');
             try {
                 const pauseService = new ProjectPauseService();
                 const sent = await pauseService.sendDailyReminders();
-                console.log(`[Cron] Sent ${sent} project close reminders.`);
+                if (sent > 0) {
+                    log.info({ sent }, 'Sent project close reminders');
+                }
             } catch (error) {
-                console.error('[Cron] Error in project close reminder job:', error);
+                log.error({ err: serializeError(error) }, 'Error in project close reminder job');
             }
         }, { timezone: 'Asia/Ho_Chi_Minh' });
 
@@ -214,18 +219,18 @@ export class CronHelper {
          * Runs daily at 02:30 AM to permanently delete expired attachments from Cloudinary.
          */
         cron.schedule('30 2 * * *', async () => {
-            console.log('[Cron] Running daily purge of 30-day recalled chat attachments at', new Date().toLocaleString());
+            log.debug('Running daily purge of 30-day recalled chat attachments');
             await CronHelper.purgeExpiredRecalledChatAttachments();
         }, { timezone: 'Asia/Ho_Chi_Minh' });
 
-        console.log('[Cron] Service initialized successfully.');
+        log.info('Cron service initialized');
     }
 
     /**
      * Manual trigger for testing or one-off cleanup
      */
     static async checkNow() {
-        console.log('[Cron] Manual trigger: Checking for overdue tasks...');
+        log.info('Manual trigger: Checking for overdue tasks');
         const taskRepository = AppDataSource.getRepository(Tasks);
         const now = new Date();
         const activeStatuses = [
@@ -261,7 +266,7 @@ export class CronHelper {
             }
         );
 
-        console.log(`[Cron] Manual check: Updated ${result.affected || 0} tasks and ${debtResult.affected || 0} debts.`);
+        log.info({ tasksUpdated: result.affected || 0, debtsUpdated: debtResult.affected || 0 }, 'Manual cron check completed');
 
         // Project auto-close + reminder (tính năng tạm dừng dự án)
         let closedProjects = 0;
@@ -282,10 +287,10 @@ export class CronHelper {
             }
             remindersSent = await pauseService.sendDailyReminders();
         } catch (error) {
-            console.error('[Cron] Manual check error in project pause jobs:', error);
+            log.error({ err: serializeError(error) }, 'Manual check error in project pause jobs');
         }
 
-        console.log(`[Cron] Manual check: closed ${closedProjects} projects, sent ${remindersSent} reminders.`);
+        log.info({ closedProjects, remindersSent }, 'Manual project pause check completed');
         
         // Also run attachment purge during manual check
         await CronHelper.purgeExpiredRecalledChatAttachments();
@@ -339,10 +344,10 @@ export class CronHelper {
             }
 
             if (purgedCount > 0) {
-                console.log(`[Cron Chat Purge] Successfully purged ${purgedCount} expired attachments from Cloudinary.`);
+                log.info({ purgedCount }, 'Purged expired recalled attachments from Cloudinary');
             }
         } catch (error) {
-            console.error('[Cron Chat Purge] Error purging expired recalled attachments:', error);
+            log.error({ err: serializeError(error) }, 'Error purging expired recalled attachments');
         }
     }
 }

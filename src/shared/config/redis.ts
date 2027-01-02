@@ -1,5 +1,8 @@
 import { createClient } from 'redis';
 import dotenv from 'dotenv';
+import { createLogger, serializeError } from '../logger';
+
+const log = createLogger('redis');
 
 dotenv.config();
 
@@ -24,27 +27,27 @@ if (!isTestEnv) {
     });
 
     clientInstance.on('connect', () => {
-        console.log('[Redis] Connecting...');
+        log.debug('Redis connecting');
     });
 
     clientInstance.on('ready', () => {
         isReady = true;
-        console.log('[Redis] Client Ready');
+        log.info('Redis client ready');
     });
 
     clientInstance.on('error', (err: any) => {
         isReady = false;
-        console.error('[Redis Client Error]', err.message);
+        log.error({ err: serializeError(err) }, 'Redis client error');
     });
 
     clientInstance.on('reconnecting', () => {
         isReady = false;
-        console.warn('[Redis] Reconnecting...');
+        log.warn('Redis reconnecting');
     });
 
     clientInstance.on('end', () => {
         isReady = false;
-        console.log('[Redis] Connection Closed');
+        log.debug('Redis connection closed');
     });
 
     // Non-blocking connection lúc khởi động
@@ -56,9 +59,11 @@ if (!isTestEnv) {
                 }
             } catch (error: any) {
                 isReady = false;
-                console.error('[Redis] Không thể kết nối tới Redis lúc khởi động (Hệ thống sẽ chạy ở chế độ fallback sang DB):', error.message);
+                log.error({ err: serializeError(error) }, 'Redis startup connection failed; falling back to DB');
             }
         })();
+    } else {
+        log.info('Redis disabled (REDIS_ENABLED=false); running with DB/memory fallback');
     }
 }
 

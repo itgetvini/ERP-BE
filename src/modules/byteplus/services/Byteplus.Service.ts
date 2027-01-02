@@ -1,4 +1,7 @@
 import axios from "axios";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("byteplus");
 
 export interface BytePlusContentItem {
     type: "text" | "image_url";
@@ -65,7 +68,7 @@ export class ByteplusService {
             generate_audio: dto.generateAudio ?? true,
         };
 
-        console.log(`${this.logPrefix} createVideoTask payload: ${JSON.stringify(payload)}`);
+        log.debug({ model: dto.modelCode, resolution: payload.resolution, ratio: payload.ratio, duration: payload.duration }, "Creating BytePlus video task");
 
         try {
             const response = await axios.post<BytePlusTaskResult>(
@@ -75,10 +78,7 @@ export class ByteplusService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} createVideoTask FAILED - status: ${err.response?.status}, ` +
-                `data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ err: serializeError(err) }, "createVideoTask failed");
             throw err;
         }
     }
@@ -91,10 +91,7 @@ export class ByteplusService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} getTaskStatus error - status: ${err.response?.status}, ` +
-                `data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ taskId, err: serializeError(err) }, "getTaskStatus failed");
             throw err;
         }
     }
@@ -108,7 +105,7 @@ export class ByteplusService {
         intervalMs = 10000,
         maxAttempts = 60
     ): Promise<BytePlusTaskResult> {
-        console.log(`${this.logPrefix} Start polling taskId: ${taskId}`);
+        log.debug({ taskId }, "Start polling BytePlus task");
         let consecutiveErrors = 0;
         const maxConsecutiveErrors = 3;
 
@@ -119,10 +116,10 @@ export class ByteplusService {
                 const task = await this.getTaskStatus(taskId);
                 consecutiveErrors = 0;
 
-                console.log(`${this.logPrefix} Attempt ${attempt}/${maxAttempts} - status: ${task.status}`);
+                log.debug({ taskId, attempt, maxAttempts, status: task.status }, "Polling BytePlus task");
 
                 if (task.status === "succeeded") {
-                    console.log(`${this.logPrefix} Task ${taskId} SUCCEEDED`);
+                    log.info({ taskId }, "BytePlus task succeeded");
                     return task;
                 }
 
@@ -133,9 +130,7 @@ export class ByteplusService {
                 if (err.message?.startsWith("BytePlus task")) throw err;
 
                 consecutiveErrors++;
-                console.warn(
-                    `${this.logPrefix} Attempt ${attempt} error (${consecutiveErrors}/${maxConsecutiveErrors}): ${err.message}`
-                );
+                log.warn({ taskId, attempt, consecutiveErrors, maxConsecutiveErrors, err: serializeError(err) }, "BytePlus polling attempt error");
                 if (consecutiveErrors >= maxConsecutiveErrors) {
                     throw new Error(
                         `BytePlus polling aborted after ${maxConsecutiveErrors} consecutive errors: ${err.message}`

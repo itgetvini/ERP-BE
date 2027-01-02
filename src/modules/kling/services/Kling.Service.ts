@@ -1,4 +1,7 @@
 import axios from "axios";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("kling");
 
 export interface KlingMultiPromptItem {
     index: number;
@@ -160,7 +163,7 @@ export class KlingService {
             payload.prompt = dto.prompt;
         }
 
-        console.log(`${this.logPrefix} createImageToVideo payload: ${JSON.stringify(payload)}`);
+        log.debug({ model: dto.modelName, multiShot: payload.multi_shot }, "Creating Kling image2video task");
 
         const response = await axios.post<KlingApiResponse>(
             `${this.baseUrl}/v1/videos/image2video`,
@@ -179,10 +182,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} getTaskStatus error - HTTP: ${err.response?.status}, ` +
-                `ServiceCode: ${err.response?.data?.code}, Msg: ${err.response?.data?.message}`
-            );
+            log.error({ taskId, serviceCode: err.response?.data?.code, err: serializeError(err) }, "Kling getTaskStatus error");
             throw err;
         }
     }
@@ -199,7 +199,7 @@ export class KlingService {
             external_task_id: dto.externalTaskId || "",
         };
 
-        console.log(`${this.logPrefix} MotionControl creating task: ${JSON.stringify(payload)}`);
+        log.debug({ model: dto.modelName, mode: payload.mode }, "Creating Kling MotionControl task");
 
         try {
             const response = await axios.post<KlingApiResponse>(
@@ -209,10 +209,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} MotionControl FAILED - status: ${err.response?.status}, ` +
-                `data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ err: serializeError(err) }, "Kling MotionControl task creation failed");
             throw err;
         }
     }
@@ -225,10 +222,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} getMotionControlTaskStatus error - status: ${err.response?.status}, ` +
-                `data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ taskId, err: serializeError(err) }, "Kling getMotionControlTaskStatus error");
             throw err;
         }
     }
@@ -242,7 +236,7 @@ export class KlingService {
         intervalMs = 30000,
         maxAttempts = 40
     ): Promise<KlingTaskResult> {
-        console.log(`${this.logPrefix} Start polling taskId: ${taskId}`);
+        log.debug({ taskId }, "Start polling Kling task");
         let consecutiveErrors = 0;
         const maxConsecutiveErrors = 3;
 
@@ -254,15 +248,15 @@ export class KlingService {
                 const task = res.data;
                 consecutiveErrors = 0;
 
-                console.log(`${this.logPrefix} Attempt ${attempt}/${maxAttempts} - status: ${task.task_status}`);
+                log.debug({ taskId, attempt, maxAttempts, status: task.task_status }, "Polling Kling task");
 
                 if (task.task_status === "succeed") {
-                    console.log(`${this.logPrefix} Task ${taskId} SUCCEED`);
+                    log.info({ taskId }, "Kling task succeeded");
                     return task;
                 }
 
                 if (task.task_status === "failed") {
-                    console.error(`${this.logPrefix} Task ${taskId} FAILED: ${task.task_status_msg}`);
+                    log.error({ taskId, statusMsg: task.task_status_msg }, "Kling task failed");
                     throw new Error(`Kling task failed: ${task.task_status_msg}`);
                 }
             } catch (err: any) {
@@ -273,24 +267,22 @@ export class KlingService {
 
                 if (httpStatus === 401) {
                     if (serviceCode === 1003) {
-                        console.warn(`${this.logPrefix} Attempt ${attempt} - 401/1003 (clock skew), skipping...`);
+                        log.warn({ taskId, attempt, serviceCode }, "Kling polling 401/1003 (clock skew), skipping");
                         continue;
                     }
                     if (serviceCode === 1004) {
-                        console.warn(`${this.logPrefix} Attempt ${attempt} - 401/1004 (token expired), skipping...`);
+                        log.warn({ taskId, attempt, serviceCode }, "Kling polling 401/1004 (token expired), skipping");
                         continue;
                     }
                     if (serviceCode === 1000 || serviceCode === 1002) {
                         throw new Error(`Kling auth failed (${serviceCode}): kiểm tra lại KLING_API_KEY`);
                     }
-                    console.warn(`${this.logPrefix} Attempt ${attempt} - 401 (serviceCode: ${serviceCode}), skipping...`);
+                    log.warn({ taskId, attempt, serviceCode }, "Kling polling 401, skipping");
                     continue;
                 }
 
                 consecutiveErrors++;
-                console.warn(
-                    `${this.logPrefix} Attempt ${attempt} non-auth error (${consecutiveErrors}/${maxConsecutiveErrors}): ${err.message}`
-                );
+                log.warn({ taskId, attempt, consecutiveErrors, maxConsecutiveErrors, err: serializeError(err) }, "Kling polling non-auth error");
                 if (consecutiveErrors >= maxConsecutiveErrors) {
                     throw new Error(
                         `Kling polling aborted after ${maxConsecutiveErrors} consecutive errors: ${err.message}`
@@ -307,7 +299,7 @@ export class KlingService {
         intervalMs = 30000,
         maxAttempts = 40
     ): Promise<KlingTaskResult> {
-        console.log(`${this.logPrefix} MotionControl start polling taskId: ${taskId}`);
+        log.debug({ taskId }, "Start polling Kling MotionControl task");
         let consecutiveErrors = 0;
         const maxConsecutiveErrors = 3;
 
@@ -319,9 +311,12 @@ export class KlingService {
                 const task = res.data;
                 consecutiveErrors = 0;
 
-                console.log(`${this.logPrefix} MotionControl attempt ${attempt}/${maxAttempts} - status: ${task.task_status}`);
+                log.debug({ taskId, attempt, maxAttempts, status: task.task_status }, "Polling Kling MotionControl task");
 
-                if (task.task_status === "succeed") return task;
+                if (task.task_status === "succeed") {
+                    log.info({ taskId }, "Kling MotionControl task succeeded");
+                    return task;
+                }
 
                 if (task.task_status === "failed") {
                     throw new Error(`Kling motion control task failed: ${task.task_status_msg}`);
@@ -330,9 +325,7 @@ export class KlingService {
                 if (err.message?.startsWith("Kling motion control task failed:")) throw err;
 
                 consecutiveErrors++;
-                console.warn(
-                    `${this.logPrefix} MotionControl attempt ${attempt} error (${consecutiveErrors}/${maxConsecutiveErrors}): ${err.message}`
-                );
+                log.warn({ taskId, attempt, consecutiveErrors, maxConsecutiveErrors, err: serializeError(err) }, "Kling MotionControl polling error");
 
                 if (consecutiveErrors >= maxConsecutiveErrors) {
                     throw new Error(
@@ -366,7 +359,7 @@ export class KlingService {
             };
         }
 
-        console.log(`${this.logPrefix} createElement payload: ${JSON.stringify(payload)}`);
+        log.debug({ referenceType: dto.referenceType }, "Creating Kling element");
 
         try {
             const response = await axios.post<KlingElementApiResponse>(
@@ -376,9 +369,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} createElement FAILED - status: ${err.response?.status}, data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ err: serializeError(err) }, "Kling createElement failed");
             throw err;
         }
     }
@@ -391,9 +382,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} getElementTaskStatus error - status: ${err.response?.status}, data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ taskId, err: serializeError(err) }, "Kling getElementTaskStatus error");
             throw err;
         }
     }
@@ -407,9 +396,7 @@ export class KlingService {
             );
             return response.data;
         } catch (err: any) {
-            console.error(
-                `${this.logPrefix} deleteElement error - status: ${err.response?.status}, data: ${JSON.stringify(err.response?.data)}`
-            );
+            log.error({ elementId, err: serializeError(err) }, "Kling deleteElement error");
             throw err;
         }
     }
@@ -419,7 +406,7 @@ export class KlingService {
         intervalMs = 5000,
         maxAttempts = 30
     ): Promise<KlingElementQueryResult> {
-        console.log(`${this.logPrefix} Start polling element taskId: ${taskId}`);
+        log.debug({ taskId }, "Start polling Kling element task");
         let consecutiveErrors = 0;
         const maxConsecutiveErrors = 3;
 
@@ -431,7 +418,7 @@ export class KlingService {
                 const task = res.data;
                 consecutiveErrors = 0;
 
-                console.log(`${this.logPrefix} Element poll ${attempt}/${maxAttempts} - status: ${task.task_status}`);
+                log.debug({ taskId, attempt, maxAttempts, status: task.task_status }, "Polling Kling element task");
 
                 if (task.task_status === "succeed") return task;
                 if (task.task_status === "failed") {
@@ -441,9 +428,7 @@ export class KlingService {
                 if (err.message?.startsWith("Kling element task failed:")) throw err;
 
                 consecutiveErrors++;
-                console.warn(
-                    `${this.logPrefix} Element poll attempt ${attempt} error (${consecutiveErrors}/${maxConsecutiveErrors}): ${err.message}`
-                );
+                log.warn({ taskId, attempt, consecutiveErrors, maxConsecutiveErrors, err: serializeError(err) }, "Kling element polling error");
                 if (consecutiveErrors >= maxConsecutiveErrors) {
                     throw new Error(
                         `Kling element polling aborted after ${maxConsecutiveErrors} consecutive errors: ${err.message}`

@@ -1,5 +1,8 @@
 import redisClient, { isRedisReady } from '../config/redis';
 import crypto from 'crypto';
+import { createLogger } from '../logger';
+
+const log = createLogger('redis-service');
 
 interface MicroCacheItem {
     rawJson: string;
@@ -149,7 +152,7 @@ export class RedisService {
             if (this.state === 'HALF_OPEN' || this.failureTimes.length >= this.failureThreshold) {
                 this.state = 'OPEN';
                 this.probeInFlight = false;
-                console.warn('[Redis CircuitBreaker] OPEN: Tạm thời ngắt gọi Redis trong 30s');
+                log.warn('Redis CircuitBreaker OPEN: pausing Redis calls for 30s');
             }
         }
     };
@@ -421,7 +424,7 @@ export class RedisService {
         } catch {
             if (retried) {
                 // Khi retry vẫn gặp chuỗi hỏng (do lệnh unlink thất bại): gộp qua fallbackInflight
-                console.warn(`[Redis Recovery] Lượt retry vẫn gặp lỗi, gộp fallback an toàn sang DB: ${key}`);
+                log.debug({ key }, 'Redis recovery retry failed; falling back to DB');
                 let p = this.fallbackInflight.get(key);
                 if (!p) {
                     p = this.viaMicroCache(key, loader).finally(() => {
@@ -433,7 +436,7 @@ export class RedisService {
                 return JSON.parse(fallbackJson) as T;
             }
 
-            console.warn(`[Redis JSON Corrupted] Safe Unlink chuỗi hỏng và phục hồi qua Single-Flight: ${key}`);
+            log.warn({ key }, 'Redis JSON corrupted; unlinking and recovering via single-flight');
 
             await this.withTimeout(
                 redisClient.eval(this.DEL_IF_EQUALS_LUA, {
@@ -461,7 +464,7 @@ export class RedisService {
             if (epochBefore === this.snapshotEpoch(key)) {
                 await this.safeSetRaw(key, rawJson, ttl);
             } else {
-                console.warn(`[Redis Race Ignored] Bỏ qua ghi cache key ${key} vì đã có invalidate trong lúc query DB`);
+                log.debug({ key }, 'Redis race ignored; cache invalidated during DB query');
             }
             return { rawJson, fromRedisHit: false };
         } finally {
@@ -484,7 +487,7 @@ export class RedisService {
         } catch (err: any) {
             this.circuit.onFailure(isProbe);
             this.metrics.redisErrors++;
-            console.error(`[Redis Error] GET (${key}):`, err.message);
+            log.error({ key, message: err.message }, 'Redis GET error');
             const rawJson = await this.viaMicroCache(key, loader);
             return { rawJson, fromRedisHit: false };
         }
@@ -504,7 +507,7 @@ export class RedisService {
         } catch (err: any) {
             this.circuit.onFailure(false);
             this.metrics.redisErrors++;
-            console.error(`[Redis Error] SET LOCK (${lockKey}):`, err.message);
+            log.error({ lockKey, message: err.message }, 'Redis SET LOCK error');
             const rawJson = await this.viaMicroCache(key, loader);
             return { rawJson, fromRedisHit: false };
         }
@@ -539,7 +542,7 @@ export class RedisService {
             } catch (err: any) {
                 this.circuit.onFailure(false);
                 this.metrics.redisErrors++;
-                console.error(`[Redis Error] RETRY GET (${key}):`, err.message);
+                log.error({ key, message: err.message }, 'Redis RETRY GET error');
                 const rawJson = await this.viaMicroCache(key, loader);
                 return { rawJson, fromRedisHit: false };
             }
@@ -558,7 +561,7 @@ export class RedisService {
             await this.withTimeout(redisClient.set(key, rawJson, { EX: ttl + jitter }));
         } catch (err: any) {
             this.metrics.redisErrors++;
-            console.error(`[Redis Error] SET (${key}):`, err.message);
+            log.error({ key, message: err.message }, 'Redis SET error');
         }
     }
 
@@ -579,7 +582,7 @@ export class RedisService {
             );
         } catch (e: any) {
             this.metrics.redisErrors++;
-            console.error('[Redis Lock Release Error]', e.message);
+            log.error({ message: e.message }, 'Redis lock release error');
         }
     }
 
@@ -634,7 +637,7 @@ export class RedisService {
             let cursor = '0';
             do {
                 if (Date.now() - scanStart > this.scanMaxDurationMs) {
-                    console.warn(`[Redis SCAN Timeout] Quá 3s đối với pattern: ${pattern}`);
+                    log.warn({ pattern }, 'Redis SCAN timeout (>3s)');
                     complete = false;
                     break;
                 }
@@ -655,7 +658,7 @@ export class RedisService {
             } while (cursor !== '0');
         } catch (error: any) {
             this.metrics.redisErrors++;
-            console.error(`[Redis Error] deleteCache thất bại (${pattern}):`, error.message);
+            log.error({ pattern, message: error.message }, 'Redis deleteCache failed');
             complete = false;
         }
 
@@ -701,52 +704,52 @@ export class RedisService {
     // -------------------------------------------------------------------------
     static async setIfNotExists(key: string, value: string, ttlSeconds: number): Promise<boolean> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (setIfNotExists: ${key}), thực hiện fail-open.`);
+            log.debug({ key, op: 'setIfNotExists' }, 'Redis not ready, fail-open');
             return true; // fail-open nếu Redis chưa sẵn sàng
         }
         try {
             const result = await this.withTimeout(redisClient.set(key, value, { NX: true, EX: ttlSeconds }));
             return result === 'OK';
         } catch (err: any) {
-            console.error(`[Redis Error] setIfNotExists (${key}):`, err.message);
+            log.error({ key, op: 'setIfNotExists', message: err.message }, 'Redis error');
             return true; // fail-open
         }
     }
 
     static async get(key: string): Promise<string | null> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (get: ${key}), thực hiện fail-open.`);
+            log.debug({ key, op: 'get' }, 'Redis not ready, fail-open');
             return null;
         }
         try {
             return (await this.withTimeout(redisClient.get(key))) as string | null;
         } catch (err: any) {
-            console.error(`[Redis Error] get (${key}):`, err.message);
+            log.error({ key, op: 'get', message: err.message }, 'Redis error');
             return null;
         }
     }
 
     static async set(key: string, value: string, ttlSeconds: number): Promise<void> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (set: ${key}), bỏ qua ghi.`);
+            log.debug({ key, op: 'set' }, 'Redis not ready, skipping write');
             return;
         }
         try {
             await this.withTimeout(redisClient.set(key, value, { EX: ttlSeconds }));
         } catch (err: any) {
-            console.error(`[Redis Error] set (${key}):`, err.message);
+            log.error({ key, op: 'set', message: err.message }, 'Redis error');
         }
     }
 
     static async del(key: string): Promise<void> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (del: ${key}), bỏ qua xóa.`);
+            log.debug({ key, op: 'del' }, 'Redis not ready, skipping delete');
             return;
         }
         try {
             await this.withTimeout(redisClient.del(key));
         } catch (err: any) {
-            console.error(`[Redis Error] del (${key}):`, err.message);
+            log.error({ key, op: 'del', message: err.message }, 'Redis error');
         }
     }
 
@@ -775,7 +778,7 @@ export class RedisService {
 
     static async setIfExecutionIdMatches(key: string, value: string, executionId: string, ttlSeconds: number): Promise<boolean> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (setIfExecutionIdMatches: ${key}), thực hiện fail-open.`);
+            log.debug({ key, op: 'setIfExecutionIdMatches' }, 'Redis not ready, fail-open');
             return true;
         }
         try {
@@ -785,14 +788,14 @@ export class RedisService {
             }));
             return res === 1;
         } catch (err: any) {
-            console.error(`[Redis Error] setIfExecutionIdMatches (${key}):`, err.message);
+            log.error({ key, op: 'setIfExecutionIdMatches', message: err.message }, 'Redis error');
             return false;
         }
     }
 
     static async delIfExecutionIdMatches(key: string, executionId: string): Promise<boolean> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (delIfExecutionIdMatches: ${key}), thực hiện fail-open.`);
+            log.debug({ key, op: 'delIfExecutionIdMatches' }, 'Redis not ready, fail-open');
             return true;
         }
         try {
@@ -802,7 +805,7 @@ export class RedisService {
             }));
             return res === 1;
         } catch (err: any) {
-            console.error(`[Redis Error] delIfExecutionIdMatches (${key}):`, err.message);
+            log.error({ key, op: 'delIfExecutionIdMatches', message: err.message }, 'Redis error');
             return false;
         }
     }
@@ -820,7 +823,7 @@ export class RedisService {
 
     static async refreshPendingTtl(key: string, executionId: string, ttlSeconds: number): Promise<boolean> {
         if (!isRedisReady()) {
-            console.warn(`[Redis Warn] Redis chưa sẵn sàng (refreshPendingTtl: ${key}), thực hiện fail-open.`);
+            log.debug({ key, op: 'refreshPendingTtl' }, 'Redis not ready, fail-open');
             return true;
         }
         try {
@@ -830,7 +833,7 @@ export class RedisService {
             }));
             return res === 1;
         } catch (err: any) {
-            console.error(`[Redis Error] refreshPendingTtl (${key}):`, err.message);
+            log.error({ key, op: 'refreshPendingTtl', message: err.message }, 'Redis error');
             return false;
         }
     }

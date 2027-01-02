@@ -6,6 +6,9 @@ import { AppDataSource } from "./data-source";
 import { Accounts } from "./modules/account/entities/Account.entity";
 import { ChatParticipants } from "./modules/chat-room/entities/ChatParticipant.entity";
 import { ChatRoomService } from "./modules/chat-room/services/ChatRoom.Service";
+import { createLogger, serializeError } from "./shared/logger";
+
+const log = createLogger("socket");
 
 interface AuthenticatedSocket extends Socket {
     user?: {
@@ -56,7 +59,7 @@ export function disconnectUserSockets(userId?: string | null): void {
     try {
         ioInstance.in(`user:${userId}`).disconnectSockets(true);
     } catch (err) {
-        console.error("Error disconnecting user sockets:", err);
+        log.error({ userId, err: serializeError(err) }, "Error disconnecting user sockets");
     }
 }
 
@@ -65,7 +68,7 @@ export function broadcastToRoom(roomId: string, event: string, payload: unknown)
     try {
         ioInstance.to(roomId).emit(event, payload);
     } catch (err) {
-        console.error("Error broadcasting to room:", err);
+        log.error({ roomId, event, err: serializeError(err) }, "Error broadcasting to room");
     }
 }
 
@@ -88,7 +91,7 @@ export function broadcastToUser(userId: string, event: string, payload: any) {
         });
         ioInstance.to(`user:${userId}`).emit(event, payload);
     } catch (err) {
-        console.error("Error broadcasting to user:", err);
+        log.error({ userId, event, err: serializeError(err) }, "Error broadcasting to user");
     }
 }
 
@@ -138,13 +141,13 @@ export function initSocket(httpServer: HttpServer) {
                     socket.join(`user:${userId}`);
                     participations.forEach((p) => socket.join(p.roomId));
                 } catch (roomErr) {
-                    console.error("Error pre-joining chat rooms in socket handshake:", roomErr);
+                    log.error({ userId, err: serializeError(roomErr) }, "Error pre-joining chat rooms in socket handshake");
                 }
             }
 
             next();
         } catch (error) {
-            console.error("Socket authentication error:", error);
+            log.error({ err: serializeError(error) }, "Socket authentication error");
             next(new Error("Authentication failed."));
         }
     });
@@ -158,7 +161,7 @@ export function initSocket(httpServer: HttpServer) {
             io.emit("online_users", getOnlineUserIds());
         }
 
-        console.log(`User connected to Socket.io: ${socket.user?.username} (${socket.id})`);
+        log.debug({ userId: userId || null, socketId: socket.id }, "User connected to Socket.io");
 
         socket.on("join_room", async (roomId: string) => {
             const userId = socket.user?.userId;
@@ -170,10 +173,10 @@ export function initSocket(httpServer: HttpServer) {
                 if (isMember > 0) {
                     socket.join(roomId);
                 } else {
-                    console.warn(`[Socket] User ${userId} không có quyền join phòng chat ${roomId}`);
+                    log.warn({ userId, roomId }, "Unauthorized socket join_room attempt");
                 }
             } catch (err) {
-                console.error("Lỗi xác thực tham gia phòng trên socket join_room:", err);
+                log.error({ userId, roomId, err: serializeError(err) }, "Error verifying join_room");
             }
         });
 
@@ -191,7 +194,7 @@ export function initSocket(httpServer: HttpServer) {
                     socket.leave(roomId);
                 }
             } catch (err) {
-                console.error("Lỗi kiểm tra tham gia phòng trên socket leave_room:", err);
+                log.error({ userId, roomId, err: serializeError(err) }, "Error verifying leave_room");
             }
         });
 
@@ -241,7 +244,7 @@ export function initSocket(httpServer: HttpServer) {
                     ack?.({ ok: true, message: populatedMessage });
                 }
             } catch (error: any) {
-                console.error("Error in send_message socket event:", error);
+                log.error({ roomId: data?.roomId, userId: socket.user?.userId, err: serializeError(error) }, "Error in send_message socket event");
                 socket.emit("error", { message: error.message || "Không thể gửi tin nhắn" });
                 ack?.({ ok: false, error: error.message || "Không thể gửi tin nhắn" });
             }
@@ -263,7 +266,7 @@ export function initSocket(httpServer: HttpServer) {
                 await broadcastToRoom(roomId, "message_reaction", result);
                 ack?.({ ok: true, data: result });
             } catch (error: any) {
-                console.error("Error in message_reaction socket event:", error);
+                log.error({ roomId: data?.roomId, userId: socket.user?.userId, err: serializeError(error) }, "Error in message_reaction socket event");
                 ack?.({ ok: false, error: error.message || "Lỗi khi thả cảm xúc" });
             }
         });
@@ -284,7 +287,7 @@ export function initSocket(httpServer: HttpServer) {
                 await broadcastToRoom(roomId, "message_pinned", result);
                 ack?.({ ok: true, data: result });
             } catch (error: any) {
-                console.error("Error in message_pin socket event:", error);
+                log.error({ roomId: data?.roomId, userId: socket.user?.userId, err: serializeError(error) }, "Error in message_pin socket event");
                 ack?.({ ok: false, error: error.message || "Lỗi khi ghim tin nhắn" });
             }
         });
@@ -305,7 +308,7 @@ export function initSocket(httpServer: HttpServer) {
                 await broadcastToRoom(roomId, "message_recalled", result);
                 ack?.({ ok: true, data: result });
             } catch (error: any) {
-                console.error("Error in message_recall socket event:", error);
+                log.error({ roomId: data?.roomId, userId: socket.user?.userId, err: serializeError(error) }, "Error in message_recall socket event");
                 ack?.({ ok: false, error: error.message || "Lỗi khi thu hồi tin nhắn" });
             }
         });
@@ -326,7 +329,7 @@ export function initSocket(httpServer: HttpServer) {
                 await broadcastToRoom(roomId, "message_edited", result);
                 ack?.({ ok: true, data: result });
             } catch (error: any) {
-                console.error("Error in message_edit socket event:", error);
+                log.error({ roomId: data?.roomId, userId: socket.user?.userId, err: serializeError(error) }, "Error in message_edit socket event");
                 ack?.({ ok: false, error: error.message || "Lỗi khi sửa tin nhắn" });
             }
         });
@@ -340,7 +343,7 @@ export function initSocket(httpServer: HttpServer) {
                 }
                 io.emit("online_users", getOnlineUserIds());
             }
-            console.log(`User disconnected from Socket.io: ${socket.user?.username} (${socket.id})`);
+            log.debug({ userId: userId || null, socketId: socket.id }, "User disconnected from Socket.io");
         });
     });
 

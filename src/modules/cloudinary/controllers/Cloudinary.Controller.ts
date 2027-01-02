@@ -1,6 +1,9 @@
 import { Request, Response } from "express";
 import cloudinary from "../../../shared/config/cloudinary";
 import { getCloudinaryFolder } from "../../../shared/helpers/CloudinaryFolder.Helper";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("cloudinary");
 
 export class CloudinaryController {
     /**
@@ -21,10 +24,13 @@ export class CloudinaryController {
             // console.log(`[Cloudinary DEBUG] cloudName: ${cloudName}, apiKey: ${apiKey ? 'exists' : 'missing'}, apiSecret: ${apiSecret ? 'exists' : 'missing'}`);
 
             if (!cloudName || cloudName === 'undefined' || !apiKey || apiKey === 'undefined' || !apiSecret) {
-                console.error("[Cloudinary] CONFIGURATION ERROR: Missing or invalid keys in .env", { cloudName, apiKey });
+                log.error({
+                    hasCloudName: Boolean(cloudName && cloudName !== 'undefined'),
+                    hasApiKey: Boolean(apiKey && apiKey !== 'undefined'),
+                    hasApiSecret: Boolean(apiSecret),
+                }, "Missing or invalid Cloudinary env keys");
                 return res.status(500).json({
                     message: "Cấu hình Cloudinary trên server không hợp lệ (undefined hoặc thiếu keys).",
-                    debug_info: { cloudName: String(cloudName), hasApiKey: !!apiKey }
                 });
             }
 
@@ -53,7 +59,7 @@ export class CloudinaryController {
                 use_filename: useFilename ? true : undefined
             });
         } catch (error: any) {
-            console.error("[Cloudinary] Error generating signature:", error.message);
+            log.error({ err: serializeError(error) }, "Error generating signature");
             res.status(500).json({ message: error.message });
         }
     }

@@ -8,6 +8,9 @@ import { ProjectSpellCheckWhitelistService } from "../../spelling-whitelist/serv
 import { filterWorkbookSheets } from "../../../shared/helpers/xlsxFilter.helper";
 import { rawLocationToExcelRef } from "../../../shared/helpers/excelRef.helper";
 import { buildCheckSummary } from "../../../shared/helpers/CheckSummary.helper";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("task-result-check");
 import { buildHighlightedWorkbook } from "../../../shared/helpers/xlsxHighlight.helper";
 import { renderCheckReportPdf } from "../../../shared/helpers/checkReportPdf.helper";
 import { buildCheckReportData } from "../../../shared/helpers/checkReportData.helper";
@@ -86,7 +89,7 @@ async function fetchRemoteFile(fileUrl: string): Promise<Buffer> {
         timeoutMs: REQUEST_TIMEOUT_MS,
         maxRedirects: 3,
     });
-    console.log(`[RESULT_CHECK_DEBUG] fetchRemoteFile(scan) url=${fileUrl} content-type=${contentType} bytes=${buffer.length} at=${new Date().toISOString()}`);
+    log.debug({ url: fileUrl, contentType, bytes: buffer.length }, "Fetched remote file for scan");
     return buffer;
 }
 
@@ -142,12 +145,12 @@ export class TaskResultCheckService extends TaskBaseService {
             params.sheetNames = sheetsOfScope({ scenarioIds: params.scenarioIds, regions });
         }
         if (!SHEET_EXTENSIONS.includes(ext) || params.sheetNames.length === 0) {
-            console.log(`[RESULT_CHECK_DEBUG] startForSubmission BO QUA quet (khong tao record) taskId=${params.taskId} fileName=${params.fileName} ext=${ext} sheetNames=${JSON.stringify(params.sheetNames)} scenarioIds=${JSON.stringify(params.scenarioIds)}`);
+            log.debug({ taskId: params.taskId, fileName: params.fileName, ext, sheetNames: params.sheetNames, scenarioIds: params.scenarioIds }, "Skipped result check");
             const deleted = await this.repository.delete({ taskId: params.taskId });
             if (deleted.affected) taskResultCheckEmitter.emit(TASK_RESULT_CHECK_EVENTS.UPDATED, { taskId: params.taskId });
             return;
         }
-        console.log(`[RESULT_CHECK_DEBUG] startForSubmission BAT DAU quet taskId=${params.taskId} fileUrl=${params.fileUrl || "(buffer)"} fileName=${params.fileName} sheetNames=${JSON.stringify(params.sheetNames)} scenarioIds=${JSON.stringify(params.scenarioIds)}`);
+        log.debug({ taskId: params.taskId, fileName: params.fileName, sheetNames: params.sheetNames, scenarioIds: params.scenarioIds }, "Starting result check");
 
         await this.repository.delete({ taskId: params.taskId });
         let record = this.repository.create({
@@ -181,10 +184,10 @@ export class TaskResultCheckService extends TaskBaseService {
         let buffer = params.fileBuffer;
         if (!buffer && params.fileUrl) buffer = await fetchRemoteFile(params.fileUrl);
         if (!buffer) throw new Error("Không có dữ liệu file để kiểm tra");
-        console.log(`[RESULT_CHECK_DEBUG] run() recordId=${recordId} raw buffer bytes=${buffer.length} sheetNames=${JSON.stringify(params.sheetNames)}`);
+        log.debug({ recordId, rawBytes: buffer.length, sheetNames: params.sheetNames }, "Loaded raw workbook buffer");
 
         const filteredBuffer = filterWorkbookSheets(buffer, params.sheetNames);
-        console.log(`[RESULT_CHECK_DEBUG] run() recordId=${recordId} filtered buffer bytes=${filteredBuffer.length}`);
+        log.debug({ recordId, filteredBytes: filteredBuffer.length }, "Filtered workbook buffer");
         const uploaded = await uploadBufferToCloudinary(filteredBuffer, params.fileName, `GETVINI/ERP/TASK/${params.taskId}/CHECKS`);
 
         await this.repository.update(recordId, {
@@ -225,10 +228,10 @@ export class TaskResultCheckService extends TaskBaseService {
     ) {
         try {
             const spell = await this.executeSpellCheck(buffer, fileName, sheetNames, whitelist, scope, displayMultiSheet);
-            console.log(`[RESULT_CHECK_DEBUG] executeSpellCheck OK recordId=${recordId} requested_scenarioIds=${JSON.stringify(scope.scenarioIds)} regions=${scope.regions.length} spellErrors=${spell.spellErrors?.length ?? 0} scannedScenarios=${spell.scannedScenarios?.length ?? 0}`);
+            log.debug({ recordId, scenarioIds: scope.scenarioIds, regionsCount: scope.regions.length, spellErrors: spell.spellErrors?.length ?? 0, scannedScenarios: spell.scannedScenarios?.length ?? 0 }, "Spell check completed");
             await this.applySpellResult(recordId, spell, partial ? scope : null);
         } catch (err: any) {
-            console.log(`[RESULT_CHECK_DEBUG] executeSpellCheck LOI recordId=${recordId} status=${err?.response?.status} detail=${JSON.stringify(err?.response?.data)} message=${err?.message}`);
+            log.error({ recordId, err: serializeError(err) }, "Spell check failed");
             await this.repository.update(recordId, {
                 spellStatus: TaskResultCheckStatus.ERROR,
                 spellErrorMessage: err?.message || "Lỗi khi kiểm tra chính tả"
@@ -259,10 +262,10 @@ export class TaskResultCheckService extends TaskBaseService {
             if (!partial) await this.repository.update(recordId, { qcBatches: null });
             const qc = await this.executeQcCheck(buffer, fileName, sheetNames, scope, projectId, actor, onBatches, qcOptions);
             await persistChain;
-            console.log(`[RESULT_CHECK_DEBUG] executeQcCheck OK recordId=${recordId} projectId=${projectId} requested_scenarioIds=${JSON.stringify(scope.scenarioIds)} regions=${scope.regions.length} qcMismatches=${qc.qcMismatches?.length ?? 0} skipped=${qc.qcSkippedReason ?? "no"}`);
+            log.debug({ recordId, projectId, scenarioIds: scope.scenarioIds, regionsCount: scope.regions.length, qcMismatches: qc.qcMismatches?.length ?? 0, skipped: qc.qcSkippedReason ?? "no" }, "QC check completed");
             await this.applyQcResult(recordId, qc, partial ? scope : null);
         } catch (err: any) {
-            console.log(`[RESULT_CHECK_DEBUG] executeQcCheck LOI recordId=${recordId} status=${err?.response?.status} detail=${JSON.stringify(err?.response?.data)} message=${err?.message}`);
+            log.error({ recordId, err: serializeError(err) }, "QC check failed");
             await persistChain;
             await this.repository.update(recordId, {
                 qcStatus: TaskResultCheckStatus.ERROR,

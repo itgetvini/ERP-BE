@@ -44,6 +44,7 @@ import qcRoute from "./modules/qc/routes/Qc.Route"
 import settingRoute from "./modules/setting/routes/Setting.Route"
 import projectSpellCheckWhitelistRoute from "./modules/spelling-whitelist/routes/ProjectSpellCheckWhitelist.Route"
 import { loggingMiddleware } from "./shared/middlewares/Logging.Middleware";
+import { logger, serializeError } from "./shared/logger";
 import { authMiddleware } from "./shared/middlewares/Auth.Middleware";
 import { globalApiLimiter, writeRateLimitMiddleware } from "./shared/middlewares/RateLimit.Middleware";
 import { idempotencyMiddleware } from "./shared/middlewares/Idempotency.Middleware";
@@ -158,8 +159,14 @@ app.head("/health", (req, res) => {
 });
 
 // Global Error Handler: Bắt toàn bộ lỗi chưa xử lý và che giấu stack trace/lỗi database trên Production
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    console.error("[Unhandled Error]:", err);
+app.use((err: any, req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    logger.error({
+        err: serializeError(err),
+        requestId: (req as any).id || null,
+        method: req.method,
+        path: (req.originalUrl || req.url || "").split("?")[0],
+        userId: (req as any).user?.userId || (req as any).user?.id || null,
+    }, "Unhandled request error");
     const statusCode = typeof err.statusCode === "number" ? err.statusCode : (typeof err.status === "number" ? err.status : 500);
     const isProduction = process.env.NODE_ENV === "production";
     const message = (isProduction && statusCode === 500)
@@ -192,9 +199,9 @@ AppDataSource.initialize().then(async () => {
         }
     } else {
         if (!process.env.JWT_SECRET) {
-            console.warn("⚠️ [SECURITY WARNING] Biến môi trường JWT_SECRET chưa được cấu hình!");
+            logger.warn("Biến môi trường JWT_SECRET chưa được cấu hình!");
         } else if (process.env.JWT_SECRET.length < 32) {
-            console.warn("⚠️ [SECURITY WARNING] JWT_SECRET hiện tại ngắn hơn 32 ký tự. Hãy sử dụng chuỗi 256-bit an toàn trên Production.");
+            logger.warn("JWT_SECRET hiện tại ngắn hơn 32 ký tự. Hãy sử dụng chuỗi 256-bit an toàn trên Production.");
         }
     }
 
@@ -204,7 +211,7 @@ AppDataSource.initialize().then(async () => {
     initSocket(httpServer);
 
     httpServer.listen(port, () => {
-        console.log(`Server is running on ${port}`)
+        logger.info({ port }, "Server is running");
         CronHelper.init();
     })
 
@@ -212,11 +219,11 @@ AppDataSource.initialize().then(async () => {
         try {
             await DashboardCacheCoordinator.flush();
         } catch (e) {
-            console.error("[Shutdown] Error flushing DashboardCacheCoordinator:", e);
+            logger.error({ err: serializeError(e) }, "[Shutdown] Error flushing DashboardCacheCoordinator");
         }
         process.exit(0);
     };
     process.on("SIGTERM", gracefulShutdown);
     process.on("SIGINT", gracefulShutdown);
 
-}).catch(error => console.log(error))
+}).catch(error => logger.fatal({ err: serializeError(error) }, "Database initialization failed"))

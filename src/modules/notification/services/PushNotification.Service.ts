@@ -1,6 +1,9 @@
  import { Expo, ExpoPushMessage, ExpoPushTicket } from "expo-server-sdk";
 import { AppDataSource } from "../../../data-source";
 import { UserDeviceTokens } from "../entities/UserDeviceToken.entity";
+import { createLogger, maskToken, serializeError } from "../../../shared/logger";
+
+const log = createLogger("push-notification");
 
 export interface RegisterDeviceDto {
     token: string;
@@ -34,7 +37,7 @@ export class PushNotificationService {
         }
 
         if (!Expo.isExpoPushToken(data.token)) {
-            console.warn(`[PushNotification] Token không đúng định dạng Expo: ${data.token}`);
+            log.warn({ token: maskToken(data.token) }, "Token không đúng định dạng Expo");
             return null;
         }
 
@@ -108,7 +111,7 @@ export class PushNotificationService {
 
             for (const device of devices) {
                 if (!Expo.isExpoPushToken(device.token)) {
-                    console.warn(`[PushNotification] Bỏ qua token không hợp lệ: ${device.token}`);
+                    log.warn({ token: maskToken(device.token) }, "Bỏ qua token không hợp lệ");
                     continue;
                 }
 
@@ -141,7 +144,7 @@ export class PushNotificationService {
                     for (let i = 0; i < tickets.length; i++) {
                         const ticket = tickets[i];
                         if (ticket.status === "error") {
-                            console.error(`[PushNotification] Gửi thất bại: ${ticket.message}`);
+                            log.error({ ticketMessage: ticket.message }, "Gửi push notification thất bại");
                             if (ticket.details && ticket.details.error === "DeviceNotRegistered") {
                                 const badToken = chunk[i]?.to;
                                 if (typeof badToken === "string") {
@@ -151,19 +154,19 @@ export class PushNotificationService {
                         }
                     }
                 } catch (error) {
-                    console.error("[PushNotification] Lỗi khi gửi chunk:", error);
+                    log.error({ err: serializeError(error) }, "Lỗi khi gửi chunk push notification");
                 }
             }
 
             // Tự động dọn dẹp các token đã bị hủy/gỡ ứng dụng
             if (deadTokens.length > 0) {
-                console.log(`[PushNotification] Dọn dẹp ${deadTokens.length} token không còn hoạt động...`);
+                log.info({ count: deadTokens.length }, "Dọn dẹp token không còn hoạt động");
                 for (const token of deadTokens) {
                     await this.repo.delete({ token });
                 }
             }
         } catch (error) {
-            console.error("[PushNotification] Lỗi trong sendPushNotification:", error);
+            log.error({ err: serializeError(error) }, "Lỗi trong sendPushNotification");
         }
     }
 }
