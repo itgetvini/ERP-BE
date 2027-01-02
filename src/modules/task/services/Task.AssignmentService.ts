@@ -10,6 +10,9 @@ import { VendorJobs } from "../../vendor/entities/VendorJob.entity";
 import { NotificationService } from "../../notification/services/Notification.Service";
 import { TaskReviewService } from "./TaskReview.Service";
 import { StringHelper } from "../../../shared/helpers/String.helper";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("task-assignment");
 import { Contracts } from "../../contract/entities/Contract.entity";
 import { TaskReviews } from "../entities/TaskReview.entity";
 import { SecurityService } from "../../../shared/services/Security.Service";
@@ -634,7 +637,7 @@ export class TaskAssignmentService extends TaskBaseService {
                 await this.paymentRequestService.createVendorExpense(item);
             } catch (err) {
                 // Không chặn việc phân công task nếu tạo yêu cầu thanh toán tự động thất bại
-                console.error("Không thể tự động tạo yêu cầu thanh toán chi phí phát sinh cho vendor:", err);
+                log.error({ taskId: item.taskId, err: serializeError(err) }, "Failed to auto-create vendor expense payment request");
             }
         }
 
@@ -980,7 +983,7 @@ export class TaskAssignmentService extends TaskBaseService {
                 });
             } catch (err) {
                 // Không chặn việc chuyển giao task nếu tạo yêu cầu thanh toán tự động thất bại
-                console.error("Không thể tự động tạo yêu cầu thanh toán chi phí phát sinh cho vendor:", err);
+                log.error({ taskId: savedTask.id, err: serializeError(err) }, "Failed to auto-create vendor expense payment request on handoff");
             }
         }
 

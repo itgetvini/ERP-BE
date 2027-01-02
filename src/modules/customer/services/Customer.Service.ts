@@ -7,6 +7,9 @@ import { Not, ILike, In } from "typeorm";
 import { validateCustomerData } from "../validations/Customer.Validation";
 import { RedisService } from "../../../shared/services/Redis.Service";
 import { customerEmitter, CUSTOMER_EVENTS } from "../events/CustomerEmitter";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("customer");
 
 export class CustomerService {
     private customerRepository = AppDataSource.getRepository(Customers);
@@ -164,7 +167,7 @@ export class CustomerService {
             await this.checkTaxIdUniqueness(data.taxId, userInfo, id);
         }
 
-        console.log(`[CustomerService] Updating customer ${id} with data:`, JSON.stringify(data, null, 2));
+        log.debug({ customerId: id }, "Updating customer");
 
         // Handle phoneNumber from frontend
         if (!data.phone && data.phoneNumber) {

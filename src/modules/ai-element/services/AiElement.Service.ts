@@ -8,6 +8,9 @@ import { AiProviders } from "../../ai-provider/entities/AiProvider.entity";
 import { CloudinaryVideoAiService } from "../../cloudinary/services/CloudinaryVideoAi.Service";
 import { KlingService } from "../../kling/services/Kling.Service";
 import { CreateElementDto } from "../dto/CreateElement.dto";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("ai-element");
 
 interface ElementFiles {
     frontalImage?: Express.Multer.File;
@@ -144,7 +147,7 @@ export class AiElementService {
 
         // 7. Poll ngầm — không block response
         this.pollAndSaveElementResult(element.id, taskId).catch((err) =>
-            console.error(`[AiElement] Polling error: ${err.message}`),
+            log.error({ elementId: element.id, taskId, err: serializeError(err) }, "AiElement polling error"),
         );
 
         return {
@@ -173,9 +176,9 @@ export class AiElementService {
                 responsePayload: taskResult as any,
             });
 
-            console.log(`[AiElement ${elementId}] DONE - Kling elementId: ${resultElement.element_id}`);
+            log.info({ elementId, klingElementId: resultElement.element_id }, "AiElement created");
         } catch (err: any) {
-            console.error(`[AiElement ${elementId}] FAILED: ${err.message}`);
+            log.error({ elementId, err: serializeError(err) }, "AiElement failed");
             await this.elementRepository.update(elementId, {
                 status: "failed",
                 errorMessage: err.message,
@@ -378,7 +381,7 @@ export class AiElementService {
             try {
                 await this.klingService.deleteElement(element.externalElementId);
             } catch (err: any) {
-                console.warn(`[AiElement ${id}] Xóa trên Kling thất bại: ${err.message} — vẫn xóa record nội bộ`);
+                log.warn({ elementId: id, err: serializeError(err) }, "Failed to delete element on Kling; deleting internal record anyway");
             }
         }
 

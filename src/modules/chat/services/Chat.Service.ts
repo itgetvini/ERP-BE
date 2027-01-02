@@ -1,4 +1,7 @@
 import axios from "axios";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("chatbot");
 
 export class ChatService {
     static async sendMessage(message: string, userId: string, fullName: string, token?: string, sessionId?: string) {
@@ -20,7 +23,7 @@ export class ChatService {
 
             return response.data;
         } catch (error: any) {
-            console.error("Error calling n8n:", error.message);
+            log.error({ userId, err: serializeError(error) }, "Error calling n8n");
             throw new Error("Không thể kết nối với Chatbot. Vui lòng thử lại sau.");
         }
     }

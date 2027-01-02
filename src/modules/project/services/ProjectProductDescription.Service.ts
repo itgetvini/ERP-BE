@@ -8,6 +8,9 @@ import { Users } from "../../user/entities/User.entity";
 import { Projects, ProjectStatus } from "../entities/Project.entity";
 import { MemberRole, TeamMembers, memberHasRole } from "../entities/TeamMember.entity";
 import { ulid } from "ulid";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("project-product-description");
 import {
     ProjectProductDescriptionStatus,
     ProjectProductDescriptionSubmissions
@@ -355,12 +358,12 @@ export class ProjectProductDescriptionService {
     }, excludeUserId?: string) {
         const managers = await this.getProjectManagers(project);
         if (managers.length === 0) {
-            console.warn(`[ProductDescription] Dự án ${project.id} không có thành viên team nào mang role PROJECT_MANAGER, không gửi được thông báo.`);
+            log.warn({ projectId: project.id }, "Project has no PROJECT_MANAGER member; notification skipped");
             return;
         }
         const recipients = managers.filter(recipient => !(excludeUserId && recipient.id === excludeUserId));
         if (recipients.length === 0) {
-            console.warn(`[ProductDescription] PM duy nhất của dự án ${project.id} chính là người gửi, không có ai nhận thông báo.`);
+            log.warn({ projectId: project.id }, "Only PM is the sender; notification skipped");
             return;
         }
         for (const recipient of recipients) {

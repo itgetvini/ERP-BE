@@ -10,6 +10,9 @@ import { PushNotificationService } from "../../notification/services/PushNotific
 import { formatChatPushContent } from "../helpers/ChatPushContent.helper";
 import { parseCloudinaryAssetInfo, tagCloudinaryAsset } from "../../../shared/helpers/cloudinary.helper";
 import { validateChatAttachments } from "../helpers/ChatAttachmentValidation.helper";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("chat-room");
 
 export class ChatRoomService {
     private static pushNotificationService = new PushNotificationService();
@@ -394,7 +397,7 @@ export class ChatRoomService {
         // Tự động đẩy Push Notification tới các thành viên khác trong phòng chat (chạy nền, không block)
         if (populated) {
             this.sendPushNotificationForMessage(populated, roomId, senderUserId).catch((err) => {
-                console.error("[ChatPushNotification] Lỗi gửi push chat:", err);
+                log.error({ roomId, err: serializeError(err) }, "Error sending chat push notification");
             });
         }
 
@@ -456,7 +459,7 @@ export class ChatRoomService {
                 )
             );
         } catch (error) {
-            console.error("[ChatPushNotification] Lỗi trong quá trình gửi push chat:", error);
+            log.error({ roomId, err: serializeError(error) }, "Error in sendPushNotificationForMessage");
         }
     }
 
@@ -660,7 +663,7 @@ export class ChatRoomService {
                 );
             }
         } catch (msgErr) {
-            console.error("[ChatRoom] Không tạo được tin nhắn hệ thống khi rời/xóa thành viên:", msgErr);
+            log.error({ roomId, err: serializeError(msgErr) }, "Failed to create system message on member leave/remove");
         }
 
         const remainingParticipants = await participantRepo.find({

@@ -6,6 +6,9 @@ import { SecurityService } from "../../../shared/services/Security.Service";
 
 import { notificationEmitter, NOTIFICATION_EVENTS } from "../events/NotificationEmitter";
 import { PushNotificationService } from "./PushNotification.Service";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("notification");
 
 export class NotificationService {
     private notificationRepository = AppDataSource.getRepository(Notifications);
@@ -46,7 +49,7 @@ export class NotificationService {
             relatedEntityType: data.relatedEntityType,
             type: data.type
         }).catch(err => {
-            console.error("[NotificationService] Push notification error:", err);
+            log.error({ err: serializeError(err) }, "Push notification error");
         });
 
         return savedNotification;

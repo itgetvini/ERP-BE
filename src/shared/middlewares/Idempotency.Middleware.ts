@@ -2,6 +2,9 @@ import { createHash, randomUUID } from "crypto";
 import { Request, Response, NextFunction } from "express";
 import { Readable } from "stream";
 import { RedisService } from "../services/Redis.Service";
+import { createLogger, serializeError } from "../logger";
+
+const log = createLogger("idempotency");
 
 const busboy = require("busboy");
 
@@ -88,7 +91,7 @@ export const idempotencyMiddleware = async (req: Request, res: Response, next: N
                 return Readable.from(rawBuffer!).pipe(dest, options) as unknown as T;
             };
         } catch (err) {
-            console.error("[idempotency] lỗi parse multipart stream:", err);
+            log.error({ err: serializeError(err) }, "Failed to parse multipart stream for idempotency");
             bodyHash = createHash("sha256").update(JSON.stringify(req.body ?? {})).digest("hex");
         }
     } else {
@@ -124,7 +127,7 @@ export const idempotencyMiddleware = async (req: Request, res: Response, next: N
             return next();
         }
     } catch (err) {
-        console.error("[idempotency] Redis lỗi, bỏ qua kiểm tra:", err);
+        log.error({ err: serializeError(err) }, "Redis error in idempotency check, bypassing");
         return next();
     }
 
@@ -177,7 +180,7 @@ export const idempotencyMiddleware = async (req: Request, res: Response, next: N
                 await RedisService.delIfExecutionIdMatches(cacheKey, executionId);
             }
         } catch (err) {
-            console.error("[idempotency] không cập nhật được key:", err);
+            log.error({ err: serializeError(err) }, "Failed to update idempotency key");
         }
     };
 

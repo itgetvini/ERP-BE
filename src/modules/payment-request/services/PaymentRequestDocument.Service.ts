@@ -4,6 +4,9 @@ import JSZip from "jszip";
 import { Readable } from "stream";
 import { getGoogleConfig, getGoogleDriveClient } from "../../../shared/config/google";
 import { readMoneyToWords } from "../../../shared/utils/numberToWordsVi";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("payment-request-doc");
 
 export interface FillPaymentRequestDocInput {
     voucherNo?: string;            // Ví dụ: "01"
@@ -291,11 +294,11 @@ export class PaymentRequestDocumentService {
                         supportsAllDrives: true
                     });
                 } catch (permErr: any) {
-                    console.warn("[PaymentRequestDocumentService] Quyền xem file Drive:", permErr?.message);
+                    log.warn({ err: serializeError(permErr) }, "Google Drive permission warning");
                 }
             }
         } catch (driveErr: any) {
-            console.error("[PaymentRequestDocumentService] Lỗi khi upload Drive:", driveErr?.message);
+            log.error({ err: serializeError(driveErr) }, "Google Drive upload error");
         }
 
         return {

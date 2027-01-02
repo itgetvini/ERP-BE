@@ -9,6 +9,9 @@ import { CreateMotionControlVideoDto } from "../dto/CreateVideo.dto";
 import { Tasks } from "../../task/entities/Task.entity";
 import { Opportunities } from "../../opportunity/entities/Opportunity.entity";
 import { GenerationBudgetService } from "./GenerationBudget.Service";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("motion-generation");
 
 export class MotionGenerationService {
     private motionGenRepository = AppDataSource.getRepository(MotionGenerations);
@@ -110,7 +113,7 @@ export class MotionGenerationService {
             userId,
             baseFolder,
             model,
-        }).catch((err) => console.error(`[MotionControl] Background error: ${err.message}`));
+        }).catch((err) => log.error({ err: serializeError(err) }, "MotionControl background error"));
 
         return {
             message: "Đang xử lý, vui lòng chờ...",
@@ -180,7 +183,7 @@ export class MotionGenerationService {
 
             await this.pollMotionControlResult(motionGen.id, taskId, userId, characterAsset.id);
         } catch (err: any) {
-            console.error(`[MotionControl BG ${motionGen.id}] FAILED: ${err.message}`);
+            log.error({ motionGenId: motionGen.id, err: serializeError(err) }, "MotionControl background task failed");
             await this.motionGenRepository.update(motionGen.id, {
                 status: "failed",
                 errorMessage: err.message,
@@ -225,7 +228,7 @@ export class MotionGenerationService {
                 resultPayload: taskResult as any,
             });
         } catch (err: any) {
-            console.error(`[MotionControl ${motionGenId}] FAILED: ${err.message}`);
+            log.error({ motionGenId, err: serializeError(err) }, "MotionControl task failed");
             await this.motionGenRepository.update(motionGenId, {
                 status: "failed",
                 errorMessage: err.message,

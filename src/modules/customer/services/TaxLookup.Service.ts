@@ -1,5 +1,8 @@
 import axios from "axios";
 import { RedisService } from "../../../shared/services/Redis.Service";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("tax-lookup");
 
 export interface TaxLookupResult {
     name: string;
@@ -40,7 +43,7 @@ export class TaxLookupService {
                 return JSON.parse(cached) as TaxLookupResult;
             }
         } catch (err: any) {
-            console.warn(`[TaxLookup] Lỗi đọc cache Redis cho MST ${cleanTaxId}:`, err.message);
+            log.warn({ taxId: cleanTaxId, err: serializeError(err) }, "Redis cache read error for tax lookup");
         }
 
         // 2. Thử Provider 1: VietQR
@@ -59,7 +62,7 @@ export class TaxLookupService {
                 await RedisService.set(cacheKey, "NOT_FOUND", CACHE_TTL_NOT_FOUND);
             }
         } catch (err: any) {
-            console.warn(`[TaxLookup] Lỗi ghi cache Redis cho MST ${cleanTaxId}:`, err.message);
+            log.warn({ taxId: cleanTaxId, err: serializeError(err) }, "Redis cache write error for tax lookup");
         }
 
         return result;
@@ -88,7 +91,7 @@ export class TaxLookupService {
             }
             return null;
         } catch (error: any) {
-            console.warn(`[TaxLookup] VietQR thất bại cho MST ${cleanTaxId}:`, error.message);
+            log.warn({ taxId: cleanTaxId, err: serializeError(error) }, "VietQR tax lookup failed");
             return null;
         }
     }
@@ -116,7 +119,7 @@ export class TaxLookupService {
             }
             return null;
         } catch (error: any) {
-            console.warn(`[TaxLookup] XInvoice fallback thất bại cho MST ${cleanTaxId}:`, error.message);
+            log.warn({ taxId: cleanTaxId, err: serializeError(error) }, "XInvoice fallback tax lookup failed");
             return null;
         }
     }

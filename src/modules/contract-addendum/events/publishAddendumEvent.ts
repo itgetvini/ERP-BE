@@ -1,6 +1,9 @@
 import { RedisService } from "../../../shared/services/Redis.Service";
 import { contractAddendumEmitter } from "./ContractAddendumEmitter";
 import { DashboardCacheCoordinator } from "../../dashboard/services/DashboardCache.Coordinator";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("addendum-event");
 
 /** Invalidate server caches before clients refetch in response to SSE. Call only after commit. */
 export async function publishAddendumEvent(event: string, addendum: any): Promise<void> {
@@ -14,7 +17,7 @@ export async function publishAddendumEvent(event: string, addendum: any): Promis
     }
     const results = await Promise.all(patterns.map(pattern => RedisService.deleteCache(pattern)));
     if (results.some(result => !result.complete)) {
-        console.warn("[Addendum] Cache invalidation incomplete", { id: addendum.id, contractId, projectId });
+        log.warn({ id: addendum.id, contractId, projectId }, "Addendum cache invalidation incomplete");
     }
     contractAddendumEmitter.emit(event, { id: addendum.id, contractId, projectId });
 }

@@ -8,6 +8,9 @@ import { Services } from "../../service/entities/Service.entity";
 import { ReferralPartners } from "../../referral-partner/entities/ReferralPartner.entity";
 import { Users } from "../../user/entities/User.entity";
 import { OpportunityPackages } from "../entities/OpportunityPackage.entity";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("opportunity");
 import { OpportunityRejections } from "../entities/OpportunityRejection.entity";
 import { assertRejectedOpportunityEditable, stripProtectedOpportunityFields } from "../helpers/OpportunityResubmit.helper";
 import { ServicePackages } from "../../service-package/entities/ServicePackage.entity";
@@ -768,7 +771,7 @@ export class OpportunityService {
                 link: `/opportunities/${opportunity.id}`
             });
         } else {
-            console.warn(`[OpportunityService] Opportunity ${opportunity.opportunityCode} has no creator, rejection notification skipped`);
+            log.warn({ opportunityCode: opportunity.opportunityCode }, "Opportunity has no creator; rejection notification skipped");
         }
 
         await RedisService.deleteCache('opportunities:*all*');
@@ -965,13 +968,13 @@ export class OpportunityService {
                         // Ensure we use the correct ID property from the frontend payload
                         const serviceId = s.serviceId || s.id;
                         if (!serviceId) {
-                            console.warn(`[OpportunityService] Missing serviceId for item in package ${savedPkg.name}`);
+                            log.warn({ packageName: savedPkg.name }, "Missing serviceId for item in package");
                             continue;
                         }
 
                         const service = serviceMap.get(serviceId);
                         if (!service) {
-                            console.warn(`[OpportunityService] Service not found for ID: ${serviceId}`);
+                            log.warn({ serviceId }, "Service not found");
                             continue;
                         }
 

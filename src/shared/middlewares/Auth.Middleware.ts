@@ -1,5 +1,8 @@
 import { Request, Response, NextFunction } from "express";
 import passport from "passport";
+import { createLogger } from "../logger";
+
+const log = createLogger("auth-middleware");
 
 export interface AuthRequest extends Request {
     user?: {
@@ -32,6 +35,12 @@ export const authMiddleware = (req: any, res: Response, next: NextFunction) => {
             !isIntegrityBypassed &&
             req.clientIntegrity?.type !== "mobile"
         ) {
+            log.warn({
+                code: "MOBILE_SIGNATURE_REQUIRED",
+                userId: user.userId || user.id,
+                ip: req.ip || null,
+                path: (req.originalUrl || "").split("?")[0],
+            }, "Blocked mobile token without device signature");
             return res.status(401).json({
                 code: "MOBILE_SIGNATURE_REQUIRED",
                 message: "Phiên đăng nhập di động yêu cầu chữ ký toàn vẹn thiết bị hợp lệ."
@@ -43,6 +52,12 @@ export const authMiddleware = (req: any, res: Response, next: NextFunction) => {
             const tokenUserId = user.userId || user.id;
             const tokenAccountId = user.id;
             if (req.clientIntegrity.userId !== tokenUserId && req.clientIntegrity.userId !== tokenAccountId) {
+                log.warn({
+                    code: "INTEGRITY_USER_MISMATCH",
+                    userId: tokenUserId,
+                    ip: req.ip || null,
+                    path: (req.originalUrl || "").split("?")[0],
+                }, "Blocked mismatched device signing key");
                 return res.status(401).json({
                     code: "INTEGRITY_USER_MISMATCH",
                     message: "Chữ ký bảo mật thiết bị không khớp với danh tính tài khoản đăng nhập."

@@ -1,6 +1,9 @@
 import fs from 'fs';
 import cloudinary from '../config/cloudinary';
 import { getCloudinaryFolder } from './CloudinaryFolder.Helper';
+import { createLogger, serializeError } from '../logger';
+
+const log = createLogger('cloudinary-helper');
 
 /**
  * Generate download URL from Cloudinary public_id
@@ -232,7 +235,7 @@ export const destroyCloudinaryAsset = async (publicId: string, resourceType: 'im
         const result = await cloudinary.uploader.destroy(publicId, { resource_type: resourceType });
         return result?.result === 'ok';
     } catch (err: any) {
-        console.warn(`[Cloudinary] Failed to destroy asset ${publicId}:`, err?.message || err);
+        log.warn({ publicId, resourceType, err: serializeError(err) }, "Failed to destroy Cloudinary asset");
         return false;
     }
 };
@@ -246,7 +249,7 @@ export const tagCloudinaryAsset = async (publicId: string, tag: string = 'recall
         await cloudinary.uploader.add_tag(tag, [publicId], { resource_type: resourceType });
         return true;
     } catch (err: any) {
-        console.warn(`[Cloudinary] Failed to tag asset ${publicId}:`, err?.message || err);
+        log.warn({ publicId, tag, resourceType, err: serializeError(err) }, "Failed to tag Cloudinary asset");
         return false;
     }
 };

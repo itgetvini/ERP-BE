@@ -4,6 +4,9 @@ import {
     getGoogleSheetsClient
 } from "../config/google";
 import { readMoneyToWords } from "../utils/numberToWordsVi";
+import { createLogger, serializeError } from "../logger";
+
+const log = createLogger("google-sheet");
 
 export interface CreateGoogleSheetInput {
     name: string;
@@ -106,10 +109,7 @@ export class GoogleSheetService {
                     supportsAllDrives: true
                 });
             } catch (cleanupError: any) {
-                console.error(
-                    `[GoogleSheetService] Failed to clean up copied file ${spreadsheetId}:`,
-                    cleanupError?.message
-                );
+                log.error({ spreadsheetId, err: serializeError(cleanupError) }, "Failed to clean up copied Google Sheet file");
             }
             throw error;
         }
@@ -210,7 +210,7 @@ export class GoogleSheetService {
                 rowIndex: nextRowIndex
             };
         } catch (err: any) {
-            console.log(err)
+            log.warn({ spreadsheetId, err: serializeError(err) }, "GoogleSheet append error, checking protected cell fallback");
             if (String(err?.message || "").includes("protected cell") || String(err?.cause?.message || "").includes("protected cell")) {
                 await sheets.spreadsheets.values.update({
                     spreadsheetId,

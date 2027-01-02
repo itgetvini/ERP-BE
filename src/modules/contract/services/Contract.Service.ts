@@ -8,6 +8,9 @@ import { PaymentMilestones, MilestoneStatus } from "../../payment-milestone/enti
 import { ContractStatus } from "../entities/Contract.entity";
 import { OpportunityServices } from "../../opportunity-service/entities/OpportunityService.entity";
 import { ContractServices } from "../entities/ContractService.entity";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("contract");
 import { Quotations, QuotationStatus } from "../../quotation/entities/Quotation.entity";
 import { ProjectService } from "../../project/services/Project.Service";
 import { DebtService } from "../../debt/services/Debt.Service";
@@ -388,7 +391,7 @@ export class ContractService {
                     if (userInfo?.userId) {
                         newCustomer.createdBy = { id: userInfo.userId } as Users;
                     } else {
-                        console.warn("[ContractService] No userId in userInfo during customer promotion");
+                        log.warn("No userId in userInfo during customer promotion");
                     }
                     customer = await this.customerRepository.save(newCustomer);
 
@@ -563,7 +566,7 @@ export class ContractService {
 
 
         if (!contract.createdBy) {
-            console.warn("[ContractService] contract.createdBy is undefined after set. userInfo.userId:", userInfo?.userId);
+            log.warn({ userId: userInfo?.userId || null }, "contract.createdBy is undefined after set");
         }
 
 
@@ -855,7 +858,7 @@ export class ContractService {
         await RedisService.deleteCache('projects:*all*');
 
         contractEmitter.emit(CONTRACT_EVENTS.UPDATED, savedContract);
-        afterCommit.forEach((fn) => { try { fn(); } catch (e) { console.error(e); } });
+        afterCommit.forEach((fn) => { try { fn(); } catch (e) { log.error({ err: serializeError(e) }, "Contract afterCommit callback failed"); } });
 
         return savedContract;
     }

@@ -2,6 +2,9 @@ import { Request, Response } from "express";
 import { QuotationPackageQuantityError, QuotationService } from "../services/Quotation.Service";
 import { buildQuotationPreview, exportQuotation } from "../services/QuotationExport.Service";
 import { exportQuotationPdf } from "../services/QuotationPdf.Service";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("quotation");
 
 export class QuotationController {
     private quotationService = new QuotationService();
@@ -31,7 +34,7 @@ export class QuotationController {
             const preview = await buildQuotationPreview(data.quotation, data.creatorEmail);
             return res.set("Cache-Control", "no-store").json(preview);
         } catch (error) {
-            console.error("Quotation preview failed", error);
+            log.error({ quotationId: req.params.id, err: serializeError(error) }, "Quotation preview failed");
             return res.status(500).json({ message: "Không thể tạo bản xem trước báo giá" });
         }
     };
@@ -53,7 +56,7 @@ export class QuotationController {
             const contentType = format === "pdf" ? "application/pdf" : "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
             return res.set("Cache-Control", "no-store").attachment(file.fileName).type(contentType).send(file.buffer);
         } catch (error) {
-            console.error("Quotation export failed", error);
+            log.error({ quotationId: req.params.id, err: serializeError(error) }, "Quotation export failed");
             return res.status(500).json({ message: "Không thể xuất file báo giá" });
         }
     };

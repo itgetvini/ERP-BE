@@ -1,6 +1,9 @@
 import { EventEmitter } from "events";
 import { Response } from "express";
 import { MANAGEMENT_ROLES, PROJECT_MANAGEMENT_ROLES, SALES_ROLES } from "../../account/entities/Account.entity";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("sse");
 
 /**
  * NotificationEmitter - Singleton EventEmitter for real-time notifications.
@@ -78,11 +81,11 @@ class NotificationManager {
             };
 
             if (data.recipientId) {
-                console.log(`[SSE] User broadcast to ${channel}:${data.recipientId} for event ${data.event}`);
+                log.debug({ channel, recipientId: data.recipientId, event: data.event }, "SSE user broadcast");
                 this.broadcastToUser(channel, data.recipientId, wrappedPayload);
             } else {
                 const connectionCount = this.getChannelConnectionCount(channel);
-                console.log(`[SSE] Broadcast for event ${data.event} to ${connectionCount} active connections`);
+                log.debug({ channel, event: data.event, connectionCount }, "SSE channel broadcast");
                 this.broadcastToChannel(channel, wrappedPayload, undefined, (client) =>
                     canReceiveModuleEvent(data.event, client.role)
                 );

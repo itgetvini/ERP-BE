@@ -1,5 +1,8 @@
 import { NextFunction, Request, RequestHandler, Response } from "express";
 import rateLimit, { ipKeyGenerator } from "express-rate-limit";
+import { createLogger } from "../logger";
+
+const log = createLogger("rate-limit");
 
 type RateLimitConfig = {
     identifier: string;
@@ -44,12 +47,20 @@ const getRetryAfterSeconds = (req: Request): number => {
     return Math.max(0, Math.ceil((resetTime.getTime() - Date.now()) / 1000));
 };
 
-const createRateLimitHandler = (req: Request, res: Response) => {
+const createRateLimitHandler = (identifier: string, req: Request, res: Response) => {
     const retryAfter = getRetryAfterSeconds(req);
 
     if (retryAfter > 0) {
         res.setHeader("Retry-After", retryAfter.toString());
     }
+
+    log.warn({
+        identifier,
+        ip: req.ip || null,
+        userId: (req as any).user?.userId || (req as any).user?.id || null,
+        path: (req.originalUrl || req.url || "").split("?")[0],
+        retryAfter,
+    }, "Rate limit exceeded");
 
     res.status(429).json({
         message: RATE_LIMIT_MESSAGE,
@@ -65,7 +76,7 @@ const createLimiter = ({ identifier, windowMs, limit, keyGenerator }: RateLimitC
         standardHeaders: "draft-7",
         legacyHeaders: false,
         keyGenerator: (req: Request) => keyGenerator(req),
-        handler: (req: Request, res: Response, _next: NextFunction) => createRateLimitHandler(req, res)
+        handler: (req: Request, res: Response, _next: NextFunction) => createRateLimitHandler(identifier, req, res)
     });
 };
 

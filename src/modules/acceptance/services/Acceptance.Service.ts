@@ -23,6 +23,9 @@ import { VinicoinService } from "../../../shared/services/Vinicoin.Service";
 import { EntityManager, In, Not, ILike } from "typeorm";
 import { acceptanceEmitter, ACCEPTANCE_EVENTS } from "../events/AcceptanceEmitter";
 import { isAcceptanceApprover } from "../helpers/AcceptancePermission.helper";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("acceptance");
 
 type AcceptanceActor = { userId?: string; role?: string };
 
@@ -355,6 +358,7 @@ export class AcceptanceService {
       return request;
     });
     acceptanceEmitter.emit(ACCEPTANCE_EVENTS.APPROVED, result);
+    log.info({ audit: "ACCEPTANCE_APPROVED", requestId: result.id, projectId: result.projectId, approverId: actor?.userId || null }, "Acceptance request approved");
     return result;
   }
 

@@ -12,6 +12,9 @@ import {
     PaymentSettlementStatus,
     PaymentTransactionRecord
 } from "../entities/PaymentRequest.entity";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("payment-request");
 import { Tasks } from "../../task/entities/Task.entity";
 import { Users } from "../../user/entities/User.entity";
 import { Projects } from "../../project/entities/Project.entity";
@@ -311,7 +314,7 @@ export class PaymentRequestService {
             const nextNum = maxExisting + 1;
             const nextVoucherNoStr = String(nextNum).padStart(2, "0");
 
-            console.log(`[resolveUniqueVoucherNo] Trùng STT ${requestedVoucherNoStr} cho ngày ${datePrefix} và dự án ${projectId || "NGOAI_DU_AN"}. Tự động đẩy lên STT ${nextVoucherNoStr}`);
+            log.debug({ requestedVoucherNoStr, nextVoucherNoStr, datePrefix, projectId: projectId || "NGOAI_DU_AN" }, "Auto-incremented duplicate voucherNo");
 
             docInput.voucherNo = nextVoucherNoStr;
 
@@ -381,7 +384,7 @@ export class PaymentRequestService {
                             driveFileId = driveResult.driveFileId || null;
                         }
                     } catch (driveErr: any) {
-                        console.warn("[processGeneratedDocs] Google Drive upload không khả dụng:", driveErr?.message);
+                        log.warn({ err: serializeError(driveErr) }, "Google Drive upload unavailable in processGeneratedDocs");
                     }
 
                     // 2. Nếu Google Drive không trả về link (do giới hạn quota 0MB của Service Account cá nhân),
@@ -399,7 +402,7 @@ export class PaymentRequestService {
                                 fileUrl = `https://docs.google.com/viewer?url=${encodeURIComponent(uploaded.url)}`;
                             }
                         } catch (cloudErr: any) {
-                            console.error("[processGeneratedDocs] Lỗi upload Cloudinary fallback:", cloudErr?.message);
+                            log.error({ err: serializeError(cloudErr) }, "Cloudinary fallback upload failed in processGeneratedDocs");
                         }
                     }
 
@@ -419,7 +422,7 @@ export class PaymentRequestService {
                     });
                     continue;
                 } catch (err: any) {
-                    console.error("[processGeneratedDocs] Lỗi xử lý tài liệu mẫu:", err?.message);
+                    log.error({ err: serializeError(err) }, "Error processing generated doc template");
                 }
             }
 
@@ -792,7 +795,7 @@ export class PaymentRequestService {
                 const proj = await AppDataSource.getRepository(Projects).findOne({ where: { id: dto.projectId } });
                 projectName = proj?.name || "";
             } catch (pErr: any) {
-                console.warn("[create] Không tìm thấy tên dự án:", pErr?.message);
+                log.warn({ projectId: dto.projectId, err: serializeError(pErr) }, "Project name lookup failed on create");
             }
         }
 
@@ -905,7 +908,7 @@ export class PaymentRequestService {
             try {
                 await this.syncToGoogleSheet(saved.id);
             } catch (sheetErr: any) {
-                console.error("[create] Lỗi tự động đồng bộ Google Sheet:", sheetErr?.message);
+                log.error({ paymentRequestId: saved.id, err: serializeError(sheetErr) }, "Failed to auto-sync Google Sheet on create");
             }
         }
 
@@ -1126,7 +1129,7 @@ export class PaymentRequestService {
                     const proj = await AppDataSource.getRepository(Projects).findOne({ where: { id: pid } });
                     projectName = proj?.name || "";
                 } catch (pErr: any) {
-                    console.warn("[update] Không tìm thấy tên dự án:", pErr?.message);
+                    log.warn({ projectId: pid, err: serializeError(pErr) }, "Project name lookup failed on update");
                 }
             }
             request.invoicePdfs = await this.processGeneratedDocs(dto.invoicePdfs, { projectId: pid, projectName });
@@ -1305,7 +1308,7 @@ export class PaymentRequestService {
                 const proj = await AppDataSource.getRepository(Projects).findOne({ where: { id: request.projectId } });
                 supplementProjectName = proj?.name || "";
             } catch (pErr: any) {
-                console.warn("[supplement] Không tìm thấy tên dự án:", pErr?.message);
+                log.warn({ projectId: request.projectId, err: serializeError(pErr) }, "Project name lookup failed on supplement");
             }
         }
 
@@ -1526,6 +1529,7 @@ export class PaymentRequestService {
             });
         }
 
+        log.info({ audit: "PAYMENT_REQUEST_BOD_REVIEWED", paymentRequestId: saved.id, action, bodUserId, approvalStatus: saved.approvalStatus }, "Payment request BOD reviewed");
         return saved;
     }
 
@@ -1634,6 +1638,7 @@ export class PaymentRequestService {
                 }, manager);
             }
 
+            log.info({ audit: "PAYMENT_REQUEST_DISBURSED", paymentRequestId: saved.id, payerId, paidThisTime: payThisTime, totalPaid: newPaidAmount, totalRequired }, "Payment request disbursement recorded");
             return saved;
         });
     }
@@ -2020,6 +2025,7 @@ export class PaymentRequestService {
             });
         }
 
+        log.info({ audit: "PAYMENT_REQUEST_CANCELLED", paymentRequestId: saved.id, actorId, actorRole }, "Payment request cancelled");
         return saved;
     }
 
@@ -2224,7 +2230,7 @@ export class PaymentRequestService {
                 nextStt = String(filled.length + 1).padStart(2, "0");
             }
         } catch (e: any) {
-            console.warn("[getDocPreviewData] Lỗi lấy STT từ Google Sheet:", e?.message);
+            log.warn({ err: serializeError(e) }, "Failed to fetch STT from Google Sheet for doc preview");
         }
 
         const docService = new PaymentRequestDocumentService();

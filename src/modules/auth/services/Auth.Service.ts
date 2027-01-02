@@ -8,6 +8,9 @@ import { ulid } from "ulid";
 import { validateSync } from "class-validator";
 import { LoginDto } from "../validations/Login.dto";
 import { assertAccountIdentifiersAvailable, identifierMatches } from "../../account/services/AccountIdentifier";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("auth");
 
 export const SESSION_EXPIRED_CODE = "SESSION_EXPIRED";
 const ACCESS_TOKEN_TTL_SECONDS = 2 * 60 * 60;
@@ -93,6 +96,7 @@ export class AuthService {
         if (account.lockedUntil && new Date(account.lockedUntil) > new Date()) {
             const remainingSeconds = Math.ceil((new Date(account.lockedUntil).getTime() - Date.now()) / 1000);
             const remainingMinutes = Math.ceil(remainingSeconds / 60);
+            log.warn({ audit: "LOGIN_BLOCKED_LOCKED", accountId: account.id, remainingSeconds }, "Login attempt on locked account");
             const err: any = new Error(`Tài khoản tạm thời bị khóa do nhập sai nhiều lần. Vui lòng thử lại sau ${remainingMinutes} phút hoặc liên hệ quản trị viên.`);
             err.statusCode = 429;
             err.retryAfter = remainingSeconds;
@@ -120,6 +124,9 @@ export class AuthService {
                     lockedUntil: lockoutTime,
                     failedLoginAttempts: 5
                 });
+                log.warn({ audit: "ACCOUNT_LOCKED", accountId: account.id, lockedUntil: lockoutTime.toISOString() }, "Account locked after 5 failed login attempts");
+            } else {
+                log.warn({ audit: "LOGIN_FAILED", accountId: account.id, attempts: currentAttempts }, "Failed login attempt");
             }
 
             throw new Error("Tên đăng nhập hoặc mật khẩu không chính xác");
@@ -203,6 +210,7 @@ export class AuthService {
                 session.accountId !== payload.id ||
                 session.tokenHash !== encrypt.hashToken(rawRefreshToken)
             ) {
+                log.warn({ audit: "REFRESH_TOKEN_REUSE", sessionId: session.id, accountId: session.accountId }, "Refresh token mismatch; revoking session");
                 session.revokedAt = new Date();
                 await sessionRepository.save(session);
                 return null;

@@ -1,5 +1,8 @@
 import redisClient, { isRedisReady } from "../../../shared/config/redis";
 import { RedisService } from "../../../shared/services/Redis.Service";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("dashboard-cache");
 
 export interface TaskInvalidationPayload {
     projectId?: string;
@@ -44,7 +47,7 @@ export class DashboardCacheCoordinator {
         if (this.timer) clearTimeout(this.timer);
         const wait = Math.min(this.DEBOUNCE_MS, Math.max(0, this.MAX_WAIT_MS - (now - this.firstAt)));
         this.timer = setTimeout(() => {
-            this.flush().catch((e) => console.error("[DashboardCacheCoordinator] flush error:", e));
+            this.flush().catch((e) => log.error({ err: serializeError(e) }, "DashboardCacheCoordinator flush error"));
         }, wait);
     }
 

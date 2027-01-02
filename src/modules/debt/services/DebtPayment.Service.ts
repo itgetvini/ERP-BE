@@ -7,6 +7,9 @@ import {
     assertDebtNotLocked,
     resolveDebtStatusAfterPayment
 } from "../helpers/DebtLock.helper";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("debt-payment");
 
 export class DebtPaymentService {
     async create(data: { debtId: string, amount: number, paymentDate: Date, note?: string, attachments?: any[] }) {
@@ -55,6 +58,7 @@ export class DebtPaymentService {
 
             await this.updateDebtStatus(debt.id, em);
 
+            log.info({ audit: "DEBT_PAYMENT_CREATED", paymentId: savedPayment.id, debtId: debt.id, amount: paymentAmount }, "Debt payment recorded");
             return savedPayment;
         });
     }
@@ -113,6 +117,7 @@ export class DebtPaymentService {
             await paymentRepo.remove(payment);
             await this.updateDebtStatus(debtId, em);
 
+            log.info({ audit: "DEBT_PAYMENT_DELETED", paymentId: id, debtId, amount: payment.amount }, "Debt payment deleted");
             return { message: "Xóa lượt thanh toán thành công" };
         });
     }

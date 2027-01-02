@@ -298,7 +298,6 @@ export class ProjectAssignmentService extends ProjectBaseService {
             m => memberHasRole(m, MemberRole.PROJECT_MANAGER) && m.user
         );
         const pmUser = projectManagerMember?.user;
-        console.log("pmUser: ",pmUser)
         if (!pmUser) {
             const error: any = new Error("Dự án chưa có PM phụ trách để nhận yêu cầu");
             error.statusCode = 400;

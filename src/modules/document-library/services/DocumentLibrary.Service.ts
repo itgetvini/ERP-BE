@@ -4,6 +4,9 @@ import { DocumentVersions } from "../entities/DocumentVersion.entity";
 import { uploadToCloudinary, generateDownloadUrl } from "../../../shared/helpers/cloudinary.helper";
 import cloudinary from "../../../shared/config/cloudinary";
 import { ILike, Between, LessThanOrEqual, MoreThanOrEqual } from "typeorm";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("document-library");
 
 const resolveResourceType = (mimeType?: string) => {
     if (!mimeType) return "raw";
@@ -246,7 +249,9 @@ export class DocumentLibraryService {
         for (const version of versions) {
             try {
                 await cloudinary.uploader.destroy(version.publicId, { resource_type: version.resourceType });
-            } catch (error) {}
+            } catch (error) {
+                log.warn({ documentId: id, publicId: version.publicId, err: serializeError(error) }, "Failed to destroy Cloudinary asset for document version");
+            }
         }
         await this.versionRepository.delete({ documentId: id });
         await this.documentRepository.remove(document);

@@ -10,6 +10,9 @@ import { CreateVideoDto } from "../dto/CreateVideo.dto";
 import { Tasks } from "../../task/entities/Task.entity";
 import { Opportunities } from "../../opportunity/entities/Opportunity.entity";
 import { isManagementRole } from "../../account/entities/Account.entity";
+import { createLogger, serializeError } from "../../../shared/logger";
+
+const log = createLogger("video-generation");
 import { GenerationBudgetService } from "./GenerationBudget.Service";
 
 export class VideoGenerationService {
@@ -207,11 +210,11 @@ export class VideoGenerationService {
         // 8. Polling ngầm — chọn theo provider
         if (isByteplus) {
             this.pollAndSaveResultByteplus(saved.id, externalTaskId, userId).catch((err) =>
-                console.error(`[VideoGen] BytePlus polling error: ${err.message}`),
+                log.error({ videoGenId: saved.id, externalTaskId, err: serializeError(err) }, "BytePlus polling error"),
             );
         } else {
             this.pollAndSaveResult(saved.id, externalTaskId, userId).catch((err) =>
-                console.error(`[VideoGen] Kling polling error: ${err.message}`),
+                log.error({ videoGenId: saved.id, externalTaskId, err: serializeError(err) }, "Kling polling error"),
             );
         }
 
@@ -279,7 +282,7 @@ export class VideoGenerationService {
                 resultPayload: taskResult as any,
             });
         } catch (err: any) {
-            console.error(`[VideoGen ${videoGenId}] FAILED: ${err.message}`);
+            log.error({ videoGenId, err: serializeError(err) }, "VideoGen Kling failed");
             await this.videoGenRepository.update(videoGenId, {
                 status: "failed",
                 errorMessage: err.message,
@@ -322,7 +325,7 @@ export class VideoGenerationService {
                 resultPayload: taskResult as any,
             });
         } catch (err: any) {
-            console.error(`[VideoGen ${videoGenId}] BytePlus FAILED: ${err.message}`);
+            log.error({ videoGenId, err: serializeError(err) }, "VideoGen BytePlus failed");
             await this.videoGenRepository.update(videoGenId, {
                 status: "failed",
                 errorMessage: err.message,

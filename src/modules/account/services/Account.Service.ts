@@ -8,6 +8,9 @@ import { DeviceKeyService } from "../../../shared/services/DeviceKey.service";
 import { disconnectUserSockets } from "../../../socket";
 import { IsNull } from "typeorm";
 import { assertAccountIdentifiersAvailable } from "./AccountIdentifier";
+import { createLogger } from "../../../shared/logger";
+
+const log = createLogger("account");
 
 type AccountActor = { id?: string; userId?: string; role?: string };
 
@@ -165,18 +168,14 @@ export class AccountService {
         await DeviceKeyService.revokeAllForUser(account.userId);
         disconnectUserSockets(account.userId);
 
-        console.info(
-            "[AUDIT] RESET_PASSWORD",
-            JSON.stringify({
-                action: "RESET_PASSWORD",
-                actorId: actor?.id ?? null,
-                actorUserId: actor?.userId ?? null,
-                targetAccountId: account.id,
-                targetUserId: account.userId ?? null,
-                ipAddress: ipAddress ?? null,
-                timestamp: new Date().toISOString()
-            })
-        );
+        log.info({
+            audit: "RESET_PASSWORD",
+            actorId: actor?.id ?? null,
+            actorUserId: actor?.userId ?? null,
+            targetAccountId: account.id,
+            targetUserId: account.userId ?? null,
+            ipAddress: ipAddress ?? null,
+        }, "Admin reset password");
 
         return account;
     }
